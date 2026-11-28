@@ -1,0 +1,18 @@
+{
+  "backup_root": "/var/backups/sis-data",
+  "recipient_file": "/etc/sis-data-backup/recipient.txt",
+  "keep_snapshots": 7,
+  "offsite_mount": null,
+  "deploy_user": "siscom",
+  "php": "/usr/bin/php",
+  "mysql_socket": "/run/mysqld/mysqld.sock",
+  "apps": {
+    "siscom": "/var/www/siscom",
+    "portal": "/var/www/sityoyitsolutions",
+    "ujiansmk": "/var/www/ujiansmk"
+  },
+  "cbt_school": {
+    "root": "/var/lib/sis-cbt",
+    "configuration": "/etc/sis-cbt/provision.ini"
+  }
+}
