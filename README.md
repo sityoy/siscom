@@ -45,6 +45,10 @@ bash deploy.sh
 
 Gunakan `CONFIGURE_NGINX=0` apabila virtual host dikelola secara terpisah.
 
+## Backup data produksi
+
+Layanan backup database harian yang terenkripsi mencakup SISCOM, Portal, UJIANSMK, dan CBT Sekolah. Ikuti [panduan pemasangan dan uji pemulihan](deploy/backup/README.md).
+
 ## Development
 
 ```bash

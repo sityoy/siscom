@@ -1,0 +1,13 @@
+[Unit]
+Description=Cadangan database SISCOM, Portal, UJIANSMK dan CBT Sekolah
+After=mysql.service mariadb.service
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=2h
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/python3 /usr/local/lib/sis-data-backup/backup.py
