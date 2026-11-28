@@ -27,12 +27,14 @@ Unggahan yang berada di layanan eksternal atau ditautkan ke direktori di luar su
 2. Di VPS, jalankan sebagai akun deploy. Gunakan program dump dari keluarga yang sama dengan server MySQL atau MariaDB yang berjalan. Jika sudah tersedia dari instalasi database, cukup tambahkan `age`. Skrip membutuhkan Python 3.11 atau lebih baru.
 
    ~~~bash
-   sudo apt-get install age
-   cd /var/www/siscom
-   test "$(git branch --show-current)" = master || exit 1
-   git fetch origin master
-   git merge --ff-only origin/master
-   sudo bash deploy/backup/install.sh "$HOME/sis-data-public.txt"
+   (
+     set -e
+     sudo apt-get install age
+     cd /var/www/siscom
+     test "$(git branch --show-current)" = master
+     git pull --ff-only origin master
+     sudo bash deploy/backup/install.sh "$HOME/sis-data-public.txt"
+   )
    ~~~
 
    Pemasang menjalankan backup pertama dan mengaktifkan jadwal pada pukul **02.30 WIB** setelah semua sumber berhasil diproses. Backup pertama dapat berlangsung beberapa menit. Jika checkout Git tidak bisa maju, simpan perubahan lokal dan selesaikan konflik sesuai prosedur deploy yang biasa.
@@ -82,11 +84,14 @@ age -d -i /lokasi-aman/sis-data-private.agekey db.sql.gz.age | gzip -t
 Buat database staging kosong. Contoh untuk MariaDB, memakai klien dengan versi yang kompatibel dengan pembuat dump. Untuk MySQL, gunakan perintah `mysql` yang sesuai.
 
 ~~~bash
-sudo mariadb -e 'CREATE DATABASE restore_siscom_uji CHARACTER SET utf8mb4'
-age -d -i /lokasi-aman/sis-data-private.agekey db.sql.gz.age |
-  gzip -dc |
-  sudo mariadb restore_siscom_uji
-sudo mariadb restore_siscom_uji -e 'SHOW TABLES'
+(
+  set -euo pipefail
+  sha256sum -c SHA256SUMS
+  age -d -i /lokasi-aman/sis-data-private.agekey db.sql.gz.age | gzip -t
+  sudo mariadb -e 'CREATE DATABASE restore_siscom_uji CHARACTER SET utf8mb4'
+  age -d -i /lokasi-aman/sis-data-private.agekey db.sql.gz.age | gzip -dc | sudo mariadb restore_siscom_uji
+  sudo mariadb restore_siscom_uji -e 'SHOW TABLES'
+)
 ~~~
 
 Untuk SQLite, dekripsi `db.sqlite.gz.age` ke berkas baru di staging dan jalankan `PRAGMA quick_check;`. Untuk satu sekolah, gunakan `tenants/<npsn>/db.sql.gz.age` dan identitas serta unggahan sekolah tersebut dari `tenant-files.tar.gz.age`. Dekripsi arsip berkas ke direktori staging dengan izin terbatas. Konfigurasi aplikasi asli mengandung kredensial dan APP_KEY. Pertahankan kunci untuk pengujian data terenkripsi, lalu arahkan koneksi, kirim email, WhatsApp, antrean, dan timer ke konfigurasi uji sebelum aplikasi dijalankan.
