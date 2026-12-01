@@ -16,6 +16,7 @@ use App\Http\Controllers\InvoiceVerificationController;
 use App\Http\Controllers\Admin\CapitalContributionController;
 use App\Http\Controllers\Admin\AgreementController;
 use App\Http\Controllers\Admin\SchoolRegistrationController;
+use App\Http\Controllers\Admin\SchoolProposalController;
 use App\Http\Controllers\DashboardRedirectController;
 use App\Http\Controllers\PaymentReceiptController;
 
@@ -28,8 +29,8 @@ Route::prefix('admin/pendaftaran-sekolah')->name('school-registrations.')
     ->middleware(['auth', 'role:super_admin'])->group(function () {
         Route::get('/', [SchoolRegistrationController::class, 'index'])->name('index');
         Route::post('/tambah-modul', [SchoolRegistrationController::class, 'addModules'])->name('modules');
-        Route::get('/proposal', [\App\Http\Controllers\Admin\SchoolProposalController::class, 'form'])->name('proposal');
-        Route::post('/proposal', [\App\Http\Controllers\Admin\SchoolProposalController::class, 'pdf'])->name('proposal.pdf');
+        Route::get('/proposal', [SchoolProposalController::class, 'form'])->name('proposal');
+        Route::post('/proposal', [SchoolProposalController::class, 'pdf'])->name('proposal.pdf');
         Route::post('/tambah-cbt', [SchoolRegistrationController::class, 'addCbt'])->name('cbt');
         Route::post('/hubungkan', [SchoolRegistrationController::class, 'link'])->name('link');
         Route::patch('/{school}/layanan', [SchoolRegistrationController::class, 'updateServices'])
@@ -39,6 +40,10 @@ Route::prefix('admin/pendaftaran-sekolah')->name('school-registrations.')
     });
 
 Route::redirect('/', '/login');
+
+Route::get('/verifikasi-proposal', [SchoolProposalController::class, 'verify'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
+    ->name('school-proposal.verify');
 
 Route::get(
     '/invoice/{invoice}/whatsapp-pdf',

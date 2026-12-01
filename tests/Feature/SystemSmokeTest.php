@@ -598,6 +598,55 @@ class SystemSmokeTest extends TestCase
         $this->actingAs($this->clientUser)->post(route('school-registrations.proposal.pdf'),$data)->assertForbidden();
     }
 
+    public function test_principal_proposal_uses_school_as_recipient_and_can_verify_issuer_qr(): void
+    {
+        Storage::fake('local');
+        $document = [];
+        \Illuminate\Support\Facades\View::composer('admin.school-registrations.proposal-pdf', function ($view) use (&$document) {
+            $document = $view->getData();
+        });
+        $endpoint = route('school-registrations.proposal.pdf');
+        $data = ['school' => 'SMK Uji & Teknologi', 'date' => '2026-12-01', 'period' => 'semester', 'packages' => ['cbt']];
+        $this->actingAs($this->admin)->get(route('school-registrations.proposal'))
+            ->assertOk()->assertSee('Opsi 1')->assertSee('Opsi 2')->assertSee('QR verifikasi saja');
+        $this->post($endpoint, $data)->assertSessionHasErrors('title');
+        $this->post($endpoint, $data + ['title' => 'Kepala Sekolah', 'signer' => 'Penandatangan Uji'])
+            ->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $html = view()->file(resource_path('views/admin/school-registrations/proposal-pdf.blade.php'), $document)->render();
+        $this->assertStringContainsString('Penandatangan Uji', $html);
+        $this->assertStringContainsString('Disetujui oleh,', $html);
+
+        $principal = $data + ['proposal_format' => 'principal'];
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertSessionHasErrors('company_signature_mode');
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'qr', 'title' => 'Jabatan Rahasia', 'signer' => 'Nama Rahasia'])
+            ->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->assertArrayNotHasKey('title', $document['data']);
+        $this->assertArrayNotHasKey('signer', $document['data']);
+        $this->assertTrue($document['principal']);
+        $html = view()->file(resource_path('views/admin/school-registrations/proposal-pdf.blade.php'), $document)->render();
+        $this->assertStringContainsString('Kepada Yth.<br>Kepala Sekolah<br><strong>SMK Uji &amp; Teknologi</strong>', $html);
+        $this->assertStringNotContainsString('Disetujui oleh,', $html);
+        $this->assertStringNotContainsString('Nama Rahasia', $html);
+        $this->assertSame([], $document['approvalImages']);
+        $url = $document['verification']['url'];
+        $reference = $document['verification']['reference'];
+
+        Storage::disk('local')->put('company/invoice-approval.json', json_encode([
+            'signature' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('tanda-tangan.png')->getContent()),
+            'stamp' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('stempel.png')->getContent()),
+        ]));
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->assertArrayHasKey('signature', $document['approvalImages']);
+        $this->assertArrayHasKey('stamp', $document['approvalImages']);
+        $this->assertNotNull($document['verification']);
+
+        $this->app['auth']->forgetGuards();
+        $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026');
+        $this->get(str_replace('2026-12-01', '2026-12-02', $url))->assertForbidden();
+        $this->get(route('school-proposal.verify'))->assertForbidden();
+    }
+
     public function test_payment_accepts_indonesian_currency_format(): void
     {
         $this->actingAs($this->admin)

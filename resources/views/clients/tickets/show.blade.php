@@ -24,8 +24,8 @@
 
         </div>
 
-        <div class="card-body"
-             style="max-height:600px;overflow-y:auto;background:#f8fafc;">
+        <div class="card-body bg-light"
+             style="max-height:600px;overflow-y:auto;">
 
             {{-- PESAN AWAL CLIENT --}}
             <div class="d-flex justify-content-end mb-4">
