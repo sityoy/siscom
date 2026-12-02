@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\CompanySetting;
 use App\Models\Invoice;
 use App\Services\InvoiceApprovalArtwork;
+use App\Services\ProposalWordDocument;
 use App\Support\SchoolCbtPricing;
 use BaconQrCode\Renderer\GDLibRenderer;
 use BaconQrCode\Writer;
@@ -15,6 +17,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SchoolProposalController extends Controller
 {
@@ -24,6 +27,8 @@ class SchoolProposalController extends Controller
         'pilihan' => ['CBT + Modul Pilihan', 'Layanan CBT dengan modul portal yang dipilih sekolah.'],
         'lengkap' => ['Portal Sekolah + CBT', 'Seluruh modul Portal Sekolah serta layanan ujian CBT untuk sekolah.'],
     ];
+
+    public const MODULE_NOTICE = 'Apabila diperlukan penambahan atau perubahan modul, silakan menghubungi tim Sityoy IT Solutions.';
 
     private const FORMATS = [
         'standard' => 'Opsi 1 · Proposal dengan tanda tangan PT dan sekolah',
@@ -56,6 +61,9 @@ class SchoolProposalController extends Controller
     {
         return view('admin.school-registrations.proposal', [
             'packages' => self::PACKAGES,
+            'clients' => Client::query()->whereNotNull('company')->where('company', '<>', '')->orderBy('company')
+                ->get(['id', 'company', 'authorized_official_name', 'authorized_official_title']),
+            'moduleNotice' => self::MODULE_NOTICE,
             'formats' => self::FORMATS,
             'signatureModes' => Invoice::COMPANY_SIGNATURE_MODES,
             'cbtBases' => SchoolCbtPricing::BASES,
@@ -63,12 +71,23 @@ class SchoolProposalController extends Controller
         ]);
     }
 
-    public function pdf(Request $request, InvoiceApprovalArtwork $artwork)
+    public function pdf(Request $request, InvoiceApprovalArtwork $artwork, ProposalWordDocument $word): Response|StreamedResponse
     {
+        $clientId = $request->validate(['client_id' => 'nullable|integer|exists:clients,id'])['client_id'] ?? null;
+        if ($clientId) {
+            $client = Client::query()->findOrFail($clientId);
+            $request->merge([
+                'school' => $client->signatureCompanyName(),
+                'title' => $request->input('title') ?: ($client->authorized_official_title ?: 'Kepala Sekolah'),
+                'signer' => $request->input('signer') ?: $client->authorized_official_name,
+            ]);
+        }
         $modules = array_diff_key(SchoolRegistrationController::MODULES, ['cbt'=>true]);
         $data = $request->validate([
             'school' => self::VERIFY_FIELDS['school'],
             'date' => self::VERIFY_FIELDS['date'],
+            'output' => ['nullable', Rule::in(['pdf', 'print', 'docx'])],
+            'letter_number' => 'nullable|string|max:80',
             'proposal_format' => ['sometimes', 'required', Rule::in(array_keys(self::FORMATS))],
             'company_signature_mode' => ['sometimes', 'required', Rule::in(array_keys(Invoice::COMPANY_SIGNATURE_MODES))],
             'signer' => 'exclude_if:proposal_format,principal|nullable|string|max:100',
@@ -79,8 +98,15 @@ class SchoolProposalController extends Controller
             'cbt_basis'=>['nullable',Rule::in(array_keys(SchoolCbtPricing::BASES))],
             'cbt_units'=>'nullable|integer|min:1|max:100000',
             'cbt_note'=>'nullable|string|max:500',
-            'modules'=>'nullable|array', 'modules.*'=>['distinct',Rule::in(array_keys($modules))],
+            'modules' => [Rule::requiredIf(fn () => in_array('pilihan', (array) $request->input('packages'), true)), 'nullable', 'array', 'min:1', 'max:3'],
+            'modules.*' => ['required', 'distinct', Rule::in(array_keys($modules))],
+        ], [
+            'modules.required' => 'Pilih minimal 1 modul untuk paket CBT + Modul Pilihan.',
+            'modules.min' => 'Pilih minimal 1 modul.',
+            'modules.max' => 'Pilih maksimal 3 modul. '.self::MODULE_NOTICE,
         ]);
+        $output = $data['output'] ?? 'pdf';
+        unset($data['output']);
         $principal = ($data['proposal_format'] ?? 'standard') === 'principal';
         $signatureMode = $data['company_signature_mode'] ?? 'blank';
         $approvalImages = $signatureMode === 'artwork' && $artwork->exists() ? $artwork->images() : [];
@@ -93,14 +119,27 @@ class SchoolProposalController extends Controller
         $company = CompanySetting::first();
         $verification = $signatureMode === 'blank' ? null : $this->verification($data);
         $logo = $company?->logo ? storage_path('app/public/'.$company->logo) : '';
-        return Pdf::loadView('admin.school-registrations.proposal-pdf', [
+        $document = [
             'data'=>$data, 'packages'=>array_intersect_key(self::PACKAGES, array_flip($data['packages'])),
             'modules'=>$modules,
             'selectedModules'=>array_intersect_key($modules, array_flip($data['modules'] ?? [])),
             'details'=>self::DETAILS, 'cbtDetails'=>self::CBT_DETAILS, 'cbtBases'=>SchoolCbtPricing::BASES,
             'company'=>$company, 'logoPath'=>is_file($logo) ? $logo : public_path('logo/siscombg2.png'),
             'principal' => $principal, 'approvalImages' => $approvalImages, 'verification' => $verification,
-        ])->setPaper('a4')->download('Proposal-Layanan-Sekolah.pdf');
+            'moduleNotice' => self::MODULE_NOTICE,
+        ];
+        $filename = 'Proposal-Layanan-Sekolah';
+        if ($output === 'docx') {
+            $contents = $word->render(view('admin.school-registrations.proposal-pdf', $document)->render(), $document['logoPath']);
+
+            return response()->streamDownload(fn () => print($contents), $filename.'.docx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+        $pdf = Pdf::loadView('admin.school-registrations.proposal-pdf', $document)->setPaper('a4');
+
+        return $output === 'print' ? $pdf->stream($filename.'.pdf') : $pdf->download($filename.'.pdf');
     }
 
     private function verification(array $data): array

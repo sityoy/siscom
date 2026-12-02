@@ -22,6 +22,17 @@
                         Pilih Opsi 2 untuk mengirim penawaran sebelum mengetahui nama kepala sekolah.
                     </small>
                 </div>
+                <div class="form-group">
+                    <label for="proposal-client">Data sekolah</label>
+                    <select class="form-control" id="proposal-client" name="client_id">
+                        <option value="">Isi data sekolah secara manual</option>
+                        @foreach ($clients as $client)
+                            <option value="{{ $client->id }}" data-school="{{ $client->company }}"
+                                    data-signer="{{ $client->authorized_official_name }}" data-title="{{ $client->authorized_official_title }}"
+                                    @selected((string) old('client_id') === (string) $client->id)>{{ $client->company }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="form-row">
                     <div class="form-group col-md-8">
                         <label for="proposal-school">Nama sekolah</label>
@@ -33,6 +44,16 @@
                         <input class="form-control" type="date" id="proposal-date" name="date"
                                value="{{ old('date', today()->toDateString()) }}" required>
                     </div>
+                </div>
+                <div class="form-group">
+                    <label for="proposal-letter-number">Nomor surat <small>(opsional)</small></label>
+                    <input class="form-control" id="proposal-letter-number" name="letter_number" maxlength="80" value="{{ old('letter_number') }}">
+                </div>
+                <div class="border rounded p-3 mb-3">
+                    <div class="font-weight-bold">Tujuan penawaran</div>
+                    <div>Kepada Yth.</div>
+                    <div id="proposal-recipient-title">Kepala Sekolah</div>
+                    <div id="proposal-recipient-school" class="font-weight-bold">Nama sekolah</div>
                 </div>
                 <div class="form-row" id="proposal-school-signature">
                     <div class="form-group col-md-6">
@@ -109,33 +130,74 @@
                     <textarea class="form-control" id="cbt-note" name="cbt_note" rows="2" maxlength="500">{{ old('cbt_note') }}</textarea>
                 </fieldset>
 
-                <fieldset>
+                <fieldset id="proposal-modules">
                     <legend class="h6">Modul untuk paket CBT + Modul Pilihan</legend>
+                    <p class="text-muted mb-2">Pilih 1 sampai 3 modul jika paket CBT + Modul Pilihan dicentang.</p>
                     @foreach($modules as $key => $label)
                         <label class="mr-3">
                             <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', [])))> {{ $label }}
                         </label>
                     @endforeach
+                    <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
                 </fieldset>
             </div>
         </section>
-        <button class="btn btn-primary" type="submit">Unduh proposal PDF</button>
+        <div class="d-flex flex-wrap proposal-actions">
+            <button class="btn btn-primary" type="submit" name="output" value="pdf">Unduh PDF</button>
+            <button class="btn btn-outline-primary" type="submit" name="output" value="docx">Unduh Word</button>
+            <button class="btn btn-outline-secondary" type="submit" name="output" value="print" formtarget="_blank">Buka untuk Cetak</button>
+        </div>
     </form>
     <script>
         (() => {
             const format = document.getElementById('proposal-format');
             const schoolSignature = document.getElementById('proposal-school-signature');
             const title = document.getElementById('proposal-title');
+            const client = document.getElementById('proposal-client');
+            const school = document.getElementById('proposal-school');
+            const signer = document.getElementById('proposal-signer');
+            const optionalPackage = document.getElementById('proposal-package-pilihan');
+            const moduleGroup = document.getElementById('proposal-modules');
+            const modules = [...moduleGroup.querySelectorAll('input[type=checkbox]')];
+
+            function syncRecipient() {
+                document.getElementById('proposal-recipient-title').textContent =
+                    format.value === 'principal' ? 'Kepala Sekolah' : (title.value.trim() || 'Kepala Sekolah');
+                document.getElementById('proposal-recipient-school').textContent = school.value.trim() || 'Nama sekolah';
+            }
+
+            function syncModules() {
+                const count = modules.filter(input => input.checked).length;
+                moduleGroup.disabled = !optionalPackage.checked;
+                modules.forEach(input => { input.disabled = count >= 3 && !input.checked; });
+                modules[0].setCustomValidity(optionalPackage.checked && count === 0 ? 'Pilih minimal 1 modul.' : '');
+            }
 
             function syncFormat() {
                 const needsSchoolSignature = format.value === 'standard';
                 schoolSignature.classList.toggle('d-none', !needsSchoolSignature);
                 schoolSignature.querySelectorAll('input').forEach(input => { input.disabled = !needsSchoolSignature; });
                 title.required = needsSchoolSignature;
+                syncRecipient();
             }
 
+            client.addEventListener('change', () => {
+                const option = client.selectedOptions[0];
+                school.readOnly = client.value !== '';
+                if (client.value) {
+                    school.value = option.dataset.school;
+                    title.value = option.dataset.title || 'Kepala Sekolah';
+                    signer.value = option.dataset.signer || '';
+                }
+                syncRecipient();
+            });
+            [title, school].forEach(input => input.addEventListener('input', syncRecipient));
             format.addEventListener('change', syncFormat);
+            optionalPackage.addEventListener('change', syncModules);
+            moduleGroup.addEventListener('change', syncModules);
+            school.readOnly = client.value !== '';
             syncFormat();
+            syncModules();
         })();
     </script>
 @endsection

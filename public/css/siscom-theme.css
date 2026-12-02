@@ -381,3 +381,41 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
     .main-header, .main-sidebar, .content-header, .main-footer, .no-print { display: none !important; }
     .content-wrapper, .content { margin: 0 !important; padding: 0 !important; background: #fff !important; }
 }
+
+/* Keep dense records scrollable without widening the entire page. */
+.sis-page-content,
+.sis-page-content .card,
+.sis-page-content .card-body,
+.sis-page-content .row > [class*="col-"] { min-width: 0; }
+
+.sis-page-content .table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+}
+
+.sis-page-content .table-responsive:focus-visible {
+    outline: 2px solid var(--sis-link, #2563eb);
+    outline-offset: 2px;
+}
+
+.sis-page-content .table :is(td, th) { overflow-wrap: anywhere; }
+.proposal-actions { gap: .625rem; }
+
+@media screen and (max-width: 767.98px) {
+    .sis-page-content :is(.form-control, .custom-select, .input-group-text, .btn) { min-height: 44px; }
+    .sis-page-content :is(.form-control, .custom-select) { font-size: 16px; }
+    .sis-page-content :is(.card-header, .card-footer) { padding: .875rem; }
+    .sis-page-content :is(.card-header, .card-tools, .sis-header-actions) {
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+    .sis-page-content .card-tools { float: none; max-width: 100%; margin-right: 0; }
+    .sis-page-content .table-responsive > .table { min-width: max(100%, 35rem); }
+    .sis-page-content .pagination { flex-wrap: wrap; row-gap: .25rem; }
+}
+
+@media screen and (max-width: 479.98px) {
+    .proposal-actions > .btn { width: 100%; }
+    .sis-page-content .table :is(td, th) { padding: .5rem; }
+}

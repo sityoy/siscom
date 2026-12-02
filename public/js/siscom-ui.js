@@ -56,6 +56,13 @@
         });
     }
 
+    document.querySelectorAll('.sis-page-content .table-responsive').forEach(function (region) {
+        const caption = region.querySelector('caption')?.textContent.trim();
+        region.setAttribute('tabindex', '0');
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', caption || 'Tabel data, dapat digulir ke samping');
+    });
+
     const alertMessages = new Set();
     document.querySelectorAll('.alert').forEach(function (alert) {
         const message = alert.textContent.replace('×', '').replace(/\s+/g, ' ').trim();

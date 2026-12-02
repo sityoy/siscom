@@ -598,6 +598,37 @@ class SystemSmokeTest extends TestCase
         $this->actingAs($this->clientUser)->post(route('school-registrations.proposal.pdf'),$data)->assertForbidden();
     }
 
+    public function test_proposal_validates_selected_modules_and_exports_editable_word_with_saved_school(): void
+    {
+        $client = $this->invoice->client;
+        $client->update(['company' => 'SMK Uji & Teknologi']);
+        $data = ['client_id' => $client->id, 'school' => 'Nama dari permintaan',
+            'proposal_format' => 'principal', 'letter_number' => '012/SIS/XII/2026',
+            'date' => '2026-12-02', 'period' => 'semester', 'packages' => ['pilihan']];
+        $endpoint = route('school-registrations.proposal.pdf');
+        $this->actingAs($this->admin)->post($endpoint, $data)->assertSessionHasErrors('modules');
+        $this->post($endpoint, $data + ['modules' => ['absensi', 'guru', 'keuangan', 'sarpras']])->assertSessionHasErrors('modules');
+        $this->post($endpoint, $data + ['modules' => ['guru', 'guru']])->assertSessionHasErrors('modules.0');
+        $response = $this->post($endpoint, $data + ['modules' => ['guru', 'keuangan', 'sarpras'], 'output' => 'docx'])
+            ->assertOk()->assertDownload('Proposal-Layanan-Sekolah.docx');
+        $path = tempnam(sys_get_temp_dir(), 'sis-proposal-test-');
+        try {
+            file_put_contents($path, $response->streamedContent());
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($path));
+            $document = $zip->getFromName('word/document.xml');
+            $this->assertNotFalse(simplexml_load_string($document));
+            $this->assertStringContainsString('SMK Uji &amp; Teknologi', $document);
+            $this->assertStringContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringNotContainsString('Nama dari permintaan', $document);
+            $this->assertNotFalse($zip->getFromName('word/media/image1.png'));
+            $zip->close();
+        } finally {
+            unlink($path);
+        }
+        $this->post($endpoint, $data + ['modules' => ['guru'], 'output' => 'print'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
     public function test_principal_proposal_uses_school_as_recipient_and_can_verify_issuer_qr(): void
     {
         Storage::fake('local');
