@@ -31,6 +31,11 @@ Route::prefix('admin/pendaftaran-sekolah')->name('school-registrations.')
         Route::post('/tambah-modul', [SchoolRegistrationController::class, 'addModules'])->name('modules');
         Route::get('/proposal', [SchoolProposalController::class, 'form'])->name('proposal');
         Route::post('/proposal', [SchoolProposalController::class, 'pdf'])->name('proposal.pdf');
+        Route::get('/penawaran', [SchoolProposalController::class, 'offers'])->name('offers.index');
+        Route::get('/penawaran/{offer}/{format}', [SchoolProposalController::class, 'downloadOffer'])
+            ->whereNumber('offer')->whereIn('format', ['pdf', 'print', 'docx'])->name('offers.download');
+        Route::patch('/penawaran/{offer}/arsip', [SchoolProposalController::class, 'archiveOffer'])
+            ->whereNumber('offer')->name('offers.archive');
         Route::post('/tambah-cbt', [SchoolRegistrationController::class, 'addCbt'])->name('cbt');
         Route::post('/hubungkan', [SchoolRegistrationController::class, 'link'])->name('link');
         Route::patch('/{school}/layanan', [SchoolRegistrationController::class, 'updateServices'])

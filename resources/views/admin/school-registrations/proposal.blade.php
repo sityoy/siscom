@@ -1,12 +1,14 @@
 @extends('layouts.admin')
-@section('page-title', 'Proposal Paket Sekolah')
+@section('page-title', 'Proposal dan Penawaran Sekolah')
 @section('admin-content')
     @if($errors->any())
         <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
     @endif
+    <a class="btn btn-outline-secondary mb-3" href="{{ route('school-registrations.offers.index') }}">Daftar surat dan arsip</a>
 
     <form method="post" action="{{ route('school-registrations.proposal.pdf') }}" data-no-submit-lock>
         @csrf
+        <input type="hidden" name="submission_token" value="{{ old('submission_token', $submissionToken) }}">
 
         <section class="card" aria-labelledby="proposal-recipient">
             <div class="card-body">
@@ -15,7 +17,7 @@
                     <label for="proposal-format">Format proposal</label>
                     <select class="form-control" id="proposal-format" name="proposal_format" aria-describedby="proposal-format-help">
                         @foreach($formats as $format => $label)
-                            <option value="{{ $format }}" @selected(old('proposal_format', 'standard') === $format)>{{ $label }}</option>
+                            <option value="{{ $format }}" @selected(old('proposal_format', request('format') === 'penawaran' ? 'principal' : 'standard') === $format)>{{ $label }}</option>
                         @endforeach
                     </select>
                     <small id="proposal-format-help" class="form-text text-muted">
@@ -45,10 +47,11 @@
                                value="{{ old('date', today()->toDateString()) }}" required>
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="proposal-manual-number">
                     <label for="proposal-letter-number">Nomor surat <small>(opsional)</small></label>
                     <input class="form-control" id="proposal-letter-number" name="letter_number" maxlength="80" value="{{ old('letter_number') }}">
                 </div>
+                <p class="text-muted d-none" id="proposal-number-note">Nomor surat diberikan otomatis saat penawaran diterbitkan.</p>
                 <div class="border rounded p-3 mb-3">
                     <div class="font-weight-bold">Tujuan penawaran</div>
                     <div>Kepada Yth.</div>
@@ -143,9 +146,10 @@
             </div>
         </section>
         <div class="d-flex flex-wrap proposal-actions">
-            <button class="btn btn-primary" type="submit" name="output" value="pdf">Unduh PDF</button>
-            <button class="btn btn-outline-primary" type="submit" name="output" value="docx">Unduh Word</button>
-            <button class="btn btn-outline-secondary" type="submit" name="output" value="print" formtarget="_blank">Buka untuk Cetak</button>
+            <button class="btn btn-outline-primary" id="proposal-pdf" type="submit" name="output" value="pdf">Unduh PDF</button>
+            <button class="btn btn-outline-primary" id="proposal-word" type="submit" name="output" value="docx">Unduh Word</button>
+            <button class="btn btn-outline-secondary" id="proposal-print" type="submit" name="output" value="print" formtarget="_blank">Buka untuk cetak</button>
+            <button class="btn btn-primary d-none" id="offer-finalize" type="submit" name="output" value="finalize">Terbitkan surat</button>
         </div>
     </form>
     <script>
@@ -178,6 +182,14 @@
                 schoolSignature.classList.toggle('d-none', !needsSchoolSignature);
                 schoolSignature.querySelectorAll('input').forEach(input => { input.disabled = !needsSchoolSignature; });
                 title.required = needsSchoolSignature;
+                document.getElementById('proposal-manual-number').classList.toggle('d-none', !needsSchoolSignature);
+                document.getElementById('proposal-letter-number').disabled = !needsSchoolSignature;
+                document.getElementById('proposal-number-note').classList.toggle('d-none', needsSchoolSignature);
+                document.getElementById('offer-finalize').classList.toggle('d-none', needsSchoolSignature);
+                document.getElementById('offer-finalize').disabled = needsSchoolSignature;
+                document.getElementById('proposal-pdf').textContent = needsSchoolSignature ? 'Unduh PDF' : 'Unduh draf PDF';
+                document.getElementById('proposal-word').textContent = needsSchoolSignature ? 'Unduh Word' : 'Unduh draf Word';
+                document.getElementById('proposal-print').textContent = needsSchoolSignature ? 'Buka untuk cetak' : 'Pratinjau draf';
                 syncRecipient();
             }
 

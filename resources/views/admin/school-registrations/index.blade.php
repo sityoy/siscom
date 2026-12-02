@@ -2,7 +2,8 @@
 @section('page-title', 'Pendaftaran Sekolah')
 @section('admin-content')
 <h1 class="h3">Pendaftaran Sekolah</h1>
-<a class="btn btn-outline-primary mb-3" href="{{ route('school-registrations.proposal') }}">Buat proposal paket</a>
+<a class="btn btn-outline-primary mb-3" href="{{ route('school-registrations.proposal') }}">Buat proposal atau penawaran</a>
+<a class="btn btn-outline-secondary mb-3" href="{{ route('school-registrations.offers.index') }}">Daftar surat dan arsip</a>
 @if($unavailable ?? false)
     <div class="alert alert-warning">Daftar belum dapat dibuka. Periksa migrasi SISCOM dan akses baca ke db_portalsiscom.schools.</div>
 @else

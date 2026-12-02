@@ -23,21 +23,34 @@ class ProposalWordDocument
 
     private const HORIZONTAL_MARGIN = 907;
 
+    private const OFFER_MARGIN = 1134;
+
     public function render(string $html, string $logoPath): string
     {
         $dom = new DOMDocument;
         $dom->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $images = [];
         $body = '';
+        $footer = '';
+        $footerNode = $dom->getElementsByTagName('footer')->item(0);
+        $margin = $footerNode ? self::OFFER_MARGIN : self::HORIZONTAL_MARGIN;
         foreach ($dom->getElementsByTagName('body')->item(0)->childNodes as $node) {
             if (! $node instanceof DOMElement) {
                 continue;
             }
+            $class = $node->getAttribute('class');
+            if ($node->tagName === 'footer') {
+                $footer = $this->paragraph($this->text(trim(preg_replace('/\s+/', ' ', $node->textContent)), false, 16), alignment: 'center');
+
+                continue;
+            }
             $body .= match ($node->tagName) {
-                'table' => $this->table($node, $images, $logoPath),
+                'table' => $this->table($node, $images, $logoPath, $margin),
                 'ul' => implode('', array_map(fn ($item) => $this->paragraph($this->text('• ', false).$this->inline($item, $images, $logoPath), indent: true), iterator_to_array($node->getElementsByTagName('li')))),
-                'h1', 'h2' => $this->paragraph($this->text(trim($node->textContent), true, $node->tagName === 'h1' ? 32 : 23), keepNext: true),
-                default => $this->paragraph($this->inline($node, $images, $logoPath), keepNext: $node->getAttribute('class') === 'proposal-contact'),
+                'h1', 'h2' => $this->paragraph($this->text(trim($node->textContent), true, $node->tagName === 'h1' ? 32 : 23),
+                    keepNext: true, pageBreakBefore: $class === 'offer-attachment'),
+                default => $this->paragraph($this->inline($node, $images, $logoPath),
+                    keepNext: $class === 'proposal-contact', alignment: $class === 'offer-date' ? 'right' : null),
             };
         }
 
@@ -45,15 +58,17 @@ class ProposalWordDocument
         $drawing = self::DRAWING_NS;
         $relationships = self::REL_NS;
         $width = self::PAGE_WIDTH;
-        $margin = self::HORIZONTAL_MARGIN;
+        $verticalMargin = $footer ? self::OFFER_MARGIN : 680;
+        $footerDistance = $footer ? 450 : 0;
+        $footerReference = $footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : '';
         $document = '<?xml version="1.0" encoding="UTF-8"?>'
             ."<w:document xmlns:w=\"$word\" xmlns:r=\"$relationships\" xmlns:wp=\"$drawing/wordprocessingDrawing\" xmlns:a=\"$drawing/main\" xmlns:pic=\"$drawing/picture\"><w:body>"
-            .$body."<w:sectPr><w:pgSz w:w=\"$width\" w:h=\"16838\"/><w:pgMar w:top=\"680\" w:right=\"$margin\" w:bottom=\"680\" w:left=\"$margin\" w:header=\"0\" w:footer=\"0\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>";
+            .$body."<w:sectPr>$footerReference<w:pgSz w:w=\"$width\" w:h=\"16838\"/><w:pgMar w:top=\"$verticalMargin\" w:right=\"$margin\" w:bottom=\"$verticalMargin\" w:left=\"$margin\" w:header=\"0\" w:footer=\"$footerDistance\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>";
 
-        return $this->package($document, $images);
+        return $this->package($document, $images, $footer);
     }
 
-    private function table(DOMElement $table, array &$images, string $logoPath): string
+    private function table(DOMElement $table, array &$images, string $logoPath, int $margin): string
     {
         $class = $table->getAttribute('class');
         $columns = match ($class) {
@@ -62,7 +77,7 @@ class ProposalWordDocument
             default => str_contains($table->getElementsByTagName('tr')->item(0)->firstElementChild?->getAttribute('style') ?? '', '60%')
                 ? [60, 40] : [40, 20, 40],
         };
-        $widths = array_map(fn ($percent) => (int) round((self::PAGE_WIDTH - 2 * self::HORIZONTAL_MARGIN) * $percent / 100), $columns);
+        $widths = array_map(fn ($percent) => (int) round((self::PAGE_WIDTH - 2 * $margin) * $percent / 100), $columns);
         $total = array_sum($widths);
         $result = '<w:tbl><w:tblPr><w:tblW w:w="'.$total.'" w:type="dxa"/>';
         $cellMargins = '<w:tblCellMar><w:top w:w="65" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="65" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>';
@@ -93,7 +108,7 @@ class ProposalWordDocument
                 if ($runs === '' && str_contains($cell->getAttribute('style'), '48pt')) {
                     $runs = '<w:r><w:br/><w:br/></w:r>';
                 }
-                $result .= $this->paragraph($runs, keepNext: $class === '' && $rowIndex < $rows->length - 1, centered: $class === '').'</w:tc>';
+                $result .= $this->paragraph($runs, keepNext: $class === '' && $rowIndex < $rows->length - 1, alignment: $class === '' ? 'center' : null).'</w:tc>';
             }
             $result .= '</w:tr>';
         }
@@ -170,10 +185,11 @@ class ProposalWordDocument
         return "<w:r><w:drawing><wp:inline><wp:extent cx=\"$cx\" cy=\"$cy\"/><wp:docPr id=\"$id\" name=\"$name\"/><a:graphic><a:graphicData uri=\"".self::DRAWING_NS."/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"$id\" name=\"$name\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId$id\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"$cx\" cy=\"$cy\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
     }
 
-    private function paragraph(string $runs, bool $keepNext = false, bool $centered = false, bool $indent = false): string
+    private function paragraph(string $runs, bool $keepNext = false, ?string $alignment = null, bool $indent = false, bool $pageBreakBefore = false): string
     {
-        return '<w:p><w:pPr>'.($keepNext ? '<w:keepNext/>' : '').'<w:spacing w:after="90" w:line="270" w:lineRule="auto"/>'
-            .($indent ? '<w:ind w:left="280"/>' : '').($centered ? '<w:jc w:val="center"/>' : '').'</w:pPr>'.$runs.'</w:p>';
+        return '<w:p><w:pPr>'.($keepNext ? '<w:keepNext/>' : '').($pageBreakBefore ? '<w:pageBreakBefore/>' : '')
+            .'<w:spacing w:after="90" w:line="270" w:lineRule="auto"/>'
+            .($indent ? '<w:ind w:left="280"/>' : '').($alignment ? '<w:jc w:val="'.$alignment.'"/>' : '').'</w:pPr>'.$runs.'</w:p>';
     }
 
     private function text(string $value, bool $bold, int $size = 20): string
@@ -187,7 +203,7 @@ class ProposalWordDocument
         return htmlspecialchars($value, ENT_QUOTES | ENT_XML1 | ENT_DISALLOWED | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    private function package(string $document, array $images): string
+    private function package(string $document, array $images, string $footer): string
     {
         $file = tempnam(sys_get_temp_dir(), 'sis-proposal-');
         if ($file === false) {
@@ -200,10 +216,15 @@ class ProposalWordDocument
             }
             $package = self::PACKAGE_NS;
             $rel = self::REL_NS;
-            $zip->addFromString('[Content_Types].xml', '<Types xmlns="'.$package.'/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+            $footerType = $footer ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '';
+            $zip->addFromString('[Content_Types].xml', '<Types xmlns="'.$package.'/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'.$footerType.'</Types>');
             $zip->addFromString('_rels/.rels', "<Relationships xmlns=\"$package/relationships\"><Relationship Id=\"rId1\" Type=\"$rel/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             $zip->addFromString('word/document.xml', $document);
             $imageRelations = "<Relationships xmlns=\"$package/relationships\">";
+            if ($footer) {
+                $zip->addFromString('word/footer1.xml', '<w:ftr xmlns:w="'.self::WORD_NS.'">'.$footer.'</w:ftr>');
+                $imageRelations .= "<Relationship Id=\"rIdFooter\" Type=\"$rel/footer\" Target=\"footer1.xml\"/>";
+            }
             foreach ($images as $id => $image) {
                 $name = $image['name'];
                 $zip->addFromString('word/media/'.$name, $image['bytes']);

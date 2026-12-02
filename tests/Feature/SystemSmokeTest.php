@@ -619,7 +619,11 @@ class SystemSmokeTest extends TestCase
             $document = $zip->getFromName('word/document.xml');
             $this->assertNotFalse(simplexml_load_string($document));
             $this->assertStringContainsString('SMK Uji &amp; Teknologi', $document);
-            $this->assertStringContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringContainsString('DRAF', $document);
+            $this->assertStringNotContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringContainsString('w:pageBreakBefore', $document);
+            $this->assertStringContainsString('w:top="1134"', $document);
+            $this->assertStringContainsString('Kontak penawaran', $zip->getFromName('word/footer1.xml'));
             $this->assertStringNotContainsString('Nama dari permintaan', $document);
             $this->assertNotFalse($zip->getFromName('word/media/image1.png'));
             $zip->close();
@@ -649,8 +653,10 @@ class SystemSmokeTest extends TestCase
 
         $principal = $data + ['proposal_format' => 'principal'];
         $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertSessionHasErrors('company_signature_mode');
-        $this->post($endpoint, $principal + ['company_signature_mode' => 'qr', 'title' => 'Jabatan Rahasia', 'signer' => 'Nama Rahasia'])
-            ->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $token = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'qr', 'title' => 'Jabatan Rahasia', 'signer' => 'Nama Rahasia',
+            'output' => 'finalize', 'submission_token' => $token])
+            ->assertRedirect(route('school-registrations.offers.index'));
         $this->assertArrayNotHasKey('title', $document['data']);
         $this->assertArrayNotHasKey('signer', $document['data']);
         $this->assertTrue($document['principal']);
@@ -666,16 +672,60 @@ class SystemSmokeTest extends TestCase
             'signature' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('tanda-tangan.png')->getContent()),
             'stamp' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('stempel.png')->getContent()),
         ]));
-        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork',
+            'output' => 'finalize', 'submission_token' => (string) \Illuminate\Support\Str::uuid()])
+            ->assertRedirect(route('school-registrations.offers.index'));
         $this->assertArrayHasKey('signature', $document['approvalImages']);
         $this->assertArrayHasKey('stamp', $document['approvalImages']);
         $this->assertNotNull($document['verification']);
 
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026');
+            ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026')
+            ->assertSee('001/SP-SIS/XII/2026');
         $this->get(str_replace('2026-12-01', '2026-12-02', $url))->assertForbidden();
         $this->get(route('school-proposal.verify'))->assertForbidden();
+
+        $offer = \App\Models\SchoolOffer::where('submission_token', $token)->firstOrFail();
+        $this->actingAs($this->admin)->patch(route('school-registrations.offers.archive', $offer));
+        $this->get($url)->assertOk()->assertSee('Surat penawaran diarsipkan');
+    }
+
+    public function test_offers_receive_one_number_at_publication_and_preserve_exact_archived_documents(): void
+    {
+        $endpoint = route('school-registrations.proposal.pdf');
+        $index = route('school-registrations.offers.index');
+        $archive = route('school-registrations.offers.index', ['arsip' => 1]);
+        $data = ['school' => 'SMK Arsip Uji', 'date' => '2026-12-01', 'period' => 'bulan',
+            'packages' => ['portal'], 'proposal_format' => 'principal'];
+
+        $this->actingAs($this->admin)->post($endpoint, $data + ['output' => 'print'])->assertOk();
+        $this->assertDatabaseCount('school_offers', 0);
+        $issue = $data + ['output' => 'finalize', 'submission_token' => (string) \Illuminate\Support\Str::uuid()];
+        $this->post($endpoint, $issue)->assertRedirect($index);
+        $this->post($endpoint, $issue)->assertRedirect($index);
+        $this->assertDatabaseCount('school_offers', 1);
+
+        $offer = \App\Models\SchoolOffer::firstOrFail();
+        $pdfRoute = route('school-registrations.offers.download', [$offer, 'pdf']);
+        $docxRoute = route('school-registrations.offers.download', [$offer, 'docx']);
+        $pdf = $this->get($pdfRoute)->assertDownload('Surat-Penawaran-001-SP-SIS-XII-2026.pdf')->getContent();
+        $docx = $this->get($docxRoute)->assertDownload('Surat-Penawaran-001-SP-SIS-XII-2026.docx')->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertStringStartsWith('PK', $docx);
+        $this->patch(route('school-registrations.offers.archive', $offer))->assertRedirect($archive);
+        $this->get($index)->assertDontSee('SMK Arsip Uji');
+        $this->get($archive)->assertSee('SMK Arsip Uji');
+        $this->assertSame($pdf, $this->get($pdfRoute)->assertOk()->getContent());
+        $this->assertSame($docx, $this->get($docxRoute)->assertOk()->getContent());
+
+        $retry = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, array_replace($issue, ['submission_token' => $retry]))->assertRedirect($index);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $retry, 'letter_number' => '002/SP-SIS/XII/2026']);
+        $nextYear = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, array_replace($issue, ['submission_token' => $nextYear, 'date' => '2027-01-05']))->assertRedirect($index);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $nextYear, 'letter_number' => '001/SP-SIS/I/2027']);
+        $this->actingAs($this->clientUser)->get($pdfRoute)->assertForbidden();
     }
 
     public function test_payment_accepts_indonesian_currency_format(): void
