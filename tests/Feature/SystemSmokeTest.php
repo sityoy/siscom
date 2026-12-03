@@ -539,15 +539,33 @@ class SystemSmokeTest extends TestCase
         $school->insert(['id'=>1,'name'=>'Sekolah Uji','code'=>'sis-uji','npsn'=>'12345678',
             'active'=>false,'modules'=>'','requested_package'=>'pilihan','requested_modules'=>'keuangan']);
         $this->actingAs($this->admin)->get(route('school-registrations.index'))->assertOk()->assertSeeText('CBT + modul pilihan');
-        $this->post(route('school-registrations.approve', 1), [
-            'npsn'=>'12345678','until_date'=>today()->addMonth()->toDateString(),'modules'=>['cbt','keuangan'],
-        ])->assertSessionHasNoErrors();
+        $approve = route('school-registrations.approve', 1);
+        $approval = ['npsn' => '12345678', 'until_date' => today()->addMonth()->toDateString()];
+        $this->post($approve, $approval + ['modules' => ['cbt']])->assertSessionHasErrors('modules');
+        $this->post($approve, $approval + ['modules' => ['cbt', 'absensi', 'guru', 'keuangan', 'sarpras']])
+            ->assertSessionHasErrors('modules');
+        $this->assertFalse((bool) $school->value('active'));
+        $this->post($approve, $approval + ['modules' => ['cbt', 'keuangan']])->assertSessionHasNoErrors();
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345678','modules'=>['guru','cbt']])
             ->assertSessionHasNoErrors();
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345679','modules'=>['sarpras']])
             ->assertSessionHasErrors('code');
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
+
+        $services = route('school-registrations.services', 1);
+        $this->patch($services, ['modules' => ['cbt']])->assertSessionHasErrors('modules');
+        $this->patch($services, ['modules' => ['cbt', 'keuangan', 'guru', 'sarpras']])->assertSessionHasNoErrors();
+        $this->post(route('school-registrations.modules'), ['code' => 'sis-uji', 'npsn' => '12345678', 'modules' => ['absensi']])
+            ->assertSessionHasErrors('modules');
+        $this->assertSame('cbt,keuangan,guru,sarpras', $school->value('modules'));
+
+        $school->insert(['id' => 2, 'name' => 'Sekolah Paket Lengkap', 'code' => 'sis-lengkap', 'npsn' => '87654321',
+            'active' => false, 'modules' => '', 'requested_package' => 'lengkap', 'requested_modules' => null]);
+        $included = array_keys(\App\Http\Controllers\Admin\SchoolRegistrationController::MODULES);
+        $this->post(route('school-registrations.approve', 2), ['npsn' => '87654321', 'modules' => $included, 'until_date' => $approval['until_date']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(implode(',', $included), $school->where('id', 2)->value('modules'));
     }
 
     public function test_completed_project_clears_deadline_in_admin_and_client_views(): void
@@ -621,8 +639,11 @@ class SystemSmokeTest extends TestCase
             $this->assertStringContainsString('SMK Uji &amp; Teknologi', $document);
             $this->assertStringContainsString('DRAF', $document);
             $this->assertStringNotContainsString('012/SIS/XII/2026', $document);
-            $this->assertStringContainsString('w:pageBreakBefore', $document);
-            $this->assertStringContainsString('w:top="1134"', $document);
+            $this->assertStringContainsString('Penawaran Layanan Digital Sekolah', $document);
+            $this->assertStringContainsString('Pilihan layanan dan harga penawaran', $document);
+            $this->assertStringContainsString('0A3E8C', $document);
+            $this->assertStringNotContainsString('w:pageBreakBefore', $document);
+            $this->assertStringContainsString('w:top="680"', $document);
             $this->assertStringContainsString('Kontak penawaran', $zip->getFromName('word/footer1.xml'));
             $this->assertStringNotContainsString('Nama dari permintaan', $document);
             $this->assertNotFalse($zip->getFromName('word/media/image1.png'));
@@ -682,7 +703,7 @@ class SystemSmokeTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
             ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026')
-            ->assertSee('001/SP-SIS/XII/2026');
+            ->assertSee('001/SPW/SIS/XII/2026');
         $this->get(str_replace('2026-12-01', '2026-12-02', $url))->assertForbidden();
         $this->get(route('school-proposal.verify'))->assertForbidden();
 
@@ -709,8 +730,8 @@ class SystemSmokeTest extends TestCase
         $offer = \App\Models\SchoolOffer::firstOrFail();
         $pdfRoute = route('school-registrations.offers.download', [$offer, 'pdf']);
         $docxRoute = route('school-registrations.offers.download', [$offer, 'docx']);
-        $pdf = $this->get($pdfRoute)->assertDownload('Surat-Penawaran-001-SP-SIS-XII-2026.pdf')->getContent();
-        $docx = $this->get($docxRoute)->assertDownload('Surat-Penawaran-001-SP-SIS-XII-2026.docx')->getContent();
+        $pdf = $this->get($pdfRoute)->assertDownload('Surat-Penawaran-001-SPW-SIS-XII-2026.pdf')->getContent();
+        $docx = $this->get($docxRoute)->assertDownload('Surat-Penawaran-001-SPW-SIS-XII-2026.docx')->getContent();
         $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertStringStartsWith('PK', $docx);
         $this->patch(route('school-registrations.offers.archive', $offer))->assertRedirect($archive);
@@ -721,10 +742,10 @@ class SystemSmokeTest extends TestCase
 
         $retry = (string) \Illuminate\Support\Str::uuid();
         $this->post($endpoint, array_replace($issue, ['submission_token' => $retry]))->assertRedirect($index);
-        $this->assertDatabaseHas('school_offers', ['submission_token' => $retry, 'letter_number' => '002/SP-SIS/XII/2026']);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $retry, 'letter_number' => '002/SPW/SIS/XII/2026']);
         $nextYear = (string) \Illuminate\Support\Str::uuid();
         $this->post($endpoint, array_replace($issue, ['submission_token' => $nextYear, 'date' => '2027-01-05']))->assertRedirect($index);
-        $this->assertDatabaseHas('school_offers', ['submission_token' => $nextYear, 'letter_number' => '001/SP-SIS/I/2027']);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $nextYear, 'letter_number' => '001/SPW/SIS/I/2027']);
         $this->actingAs($this->clientUser)->get($pdfRoute)->assertForbidden();
     }
 

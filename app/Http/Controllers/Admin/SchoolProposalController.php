@@ -137,7 +137,7 @@ class SchoolProposalController extends Controller
             'modules'=>$modules,
             'selectedModules'=>array_intersect_key($modules, array_flip($data['modules'] ?? [])),
             'details'=>self::DETAILS, 'cbtDetails'=>self::CBT_DETAILS, 'cbtBases'=>SchoolCbtPricing::BASES,
-            'company'=>$company, 'logoPath'=>is_file($logo) ? $logo : public_path('logo/siscombg2.png'),
+            'company'=>$company, 'logoPath'=>is_file($logo) ? $logo : public_path($principal ? 'logo/sis-penawaran.png' : 'logo/siscombg2.png'),
             'principal' => $principal, 'approvalImages' => $principal ? [] : $approvalImages, 'verification' => $verification,
             'moduleNotice' => self::MODULE_NOTICE,
         ];
@@ -179,7 +179,7 @@ class SchoolProposalController extends Controller
             DB::table('school_offer_sequences')->insertOrIgnore(['year' => $date->year, 'last_number' => 0]);
             $sequence = DB::table('school_offer_sequences')->where('year', $date->year);
             $number = $sequence->lockForUpdate()->first()->last_number + 1;
-            $data['letter_number'] = sprintf('%03d/SP-SIS/%s/%d', $number, self::MONTHS[$date->month], $date->year);
+            $data['letter_number'] = sprintf('%03d/SPW/SIS/%s/%d', $number, self::MONTHS[$date->month], $date->year);
 
             $document['data'] = $data;
             $document['approvalImages'] = $approvalImages;
