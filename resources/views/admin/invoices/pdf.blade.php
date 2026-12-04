@@ -228,6 +228,7 @@
         ? \App\Models\InvoiceItem::TYPES
         : [
             'goods' => 'Goods',
+            'delivery' => 'Delivery',
             'service' => 'Service',
             'rental' => 'Rental',
             'license' => 'Software/License',

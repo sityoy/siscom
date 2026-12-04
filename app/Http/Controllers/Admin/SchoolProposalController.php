@@ -69,8 +69,8 @@ class SchoolProposalController extends Controller
         return view('admin.school-registrations.proposal', [
             'submissionToken' => (string) Str::uuid(),
             'packages' => self::PACKAGES,
-            'clients' => Client::query()->whereNotNull('company')->where('company', '<>', '')->orderBy('company')
-                ->get(['id', 'company', 'authorized_official_name', 'authorized_official_title']),
+            'clients' => Client::query()->orderByRaw("COALESCE(NULLIF(company, ''), name)")
+                ->get(['id', 'company', 'name', 'authorized_official_name', 'authorized_official_title']),
             'moduleNotice' => self::MODULE_NOTICE,
             'formats' => self::FORMATS,
             'signatureModes' => Invoice::COMPANY_SIGNATURE_MODES,
@@ -133,7 +133,7 @@ class SchoolProposalController extends Controller
         $verification = $principal || $signatureMode === 'blank' ? null : $this->verification($data);
         $logo = $company?->logo ? storage_path('app/public/'.$company->logo) : '';
         $document = [
-            'data'=>$data, 'packages'=>array_intersect_key(self::PACKAGES, array_flip($data['packages'])),
+            'data'=>$data, 'clientId'=>$clientId, 'packages'=>array_intersect_key(self::PACKAGES, array_flip($data['packages'])),
             'modules'=>$modules,
             'selectedModules'=>array_intersect_key($modules, array_flip($data['modules'] ?? [])),
             'details'=>self::DETAILS, 'cbtDetails'=>self::CBT_DETAILS, 'cbtBases'=>SchoolCbtPricing::BASES,
@@ -192,6 +192,11 @@ class SchoolProposalController extends Controller
 
             $offer->forceFill([
                 'letter_number' => $data['letter_number'],
+                'client_id' => $document['clientId'],
+                'proposal_details' => [
+                    'packages' => array_keys($document['packages']),
+                    'modules' => array_keys($document['selectedModules']),
+                ],
                 'pdf_content' => base64_encode($pdf),
                 'docx_content' => base64_encode($docx),
             ])->save();
@@ -209,7 +214,7 @@ class SchoolProposalController extends Controller
         $archived = $request->boolean('arsip');
         $offers = SchoolOffer::query()->whereNotNull('letter_number')
             ->when($archived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))
-            ->latest('id')->paginate(20, ['id', 'letter_number', 'school', 'letter_date', 'archived_at'])->withQueryString();
+            ->latest('id')->paginate(20, ['id', 'letter_number', 'school', 'letter_date', 'archived_at', 'accepted_on'])->withQueryString();
 
         return view('admin.school-registrations.offers', compact('offers', 'archived'));
     }

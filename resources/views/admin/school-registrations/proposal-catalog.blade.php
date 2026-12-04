@@ -7,7 +7,7 @@
     $includesCbt = isset($packages['cbt']) || isset($packages['pilihan']) || isset($packages['lengkap']);
 @endphp
 <h1 class="catalog-start">Katalog Layanan Digital Sekolah</h1>
-<p>Untuk {{ $data['school'] }}@if(!empty($data['letter_number'])) · {{ $data['letter_number'] }}@endif</p>
+<p>{{ $data['school'] }}</p>
 <table class="catalog-grid">
     <thead><tr><th>Layanan</th><th>Fitur</th></tr></thead>
     <tbody>
@@ -24,5 +24,7 @@
 </table>
 @if(isset($packages['pilihan']))
     <h2>Modul pilihan dalam penawaran</h2>
-    <p>{{ implode(', ', $selectedModules) }}.</p>
+    <p>Pilih minimal 1 dan maksimal 3 modul portal. CBT Sekolah sudah termasuk dalam paket.</p>
+    <p><strong>Modul yang ditawarkan</strong><br>{{ implode(', ', $selectedModules) }}.</p>
+    <p>Modul final, dasar tarif, dan nominal dicatat saat kesepakatan dikonfirmasi.</p>
 @endif

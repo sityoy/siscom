@@ -85,7 +85,7 @@ h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt
 @if(isset($packages['pilihan']))
     <h2 class="offer-modules">Modul untuk paket CBT + Modul Pilihan</h2>
     <p>{{ implode(', ', $selectedModules) }}.</p>
-    <p>{{ $moduleNotice }}</p>
+    <p>Pilih minimal 1 dan maksimal 3 modul portal. {{ $moduleNotice }}</p>
 @endif
 @if($principal)
 <p>Mohon sampaikan pilihan paket dan periode kepada tim SIS untuk penyusunan dokumen kerja sama dan invoice. Harga yang masih kosong dibahas sebelum kesepakatan.</p>

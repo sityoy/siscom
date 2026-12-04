@@ -149,17 +149,25 @@
                                 <a class="btn btn-success btn-sm rounded-pill mb-1" href="{{ route($pdfRoute, ['invoice'=>$invoice->id, 'lang'=>'id']) }}">PDF Indonesia</a>
                                 <a class="btn btn-outline-success btn-sm rounded-pill mb-1" href="{{ route($pdfRoute, ['invoice'=>$invoice->id, 'lang'=>'en']) }}">PDF English</a>
                                 @if($adminView)
+                                    @if($invoice->delivery_note_exists || ($invoice->status !== 'cancelled' && $invoice->items->contains(fn ($item) => $item->isShippable())))
+                                        <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('invoices.delivery-note.show', $invoice) }}">{{ $invoice->delivery_note_exists ? 'Lihat Surat Jalan' : 'Buat Surat Jalan' }}</a>
+                                    @endif
                                     <a class="btn btn-warning btn-sm rounded-pill mb-1" href="{{ route('invoices.edit', $invoice->id) }}">Edit</a>
                                     @if($invoice->status !== 'cancelled' || $invoice->agreement_exists)
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('agreements.create', $invoice) }}">{{ $invoice->agreement_exists ? 'Lihat MoU' : 'Buat MoU' }}</a>
                                     @endif
+                                    @unless($invoice->delivery_note_exists)
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice->id) }}">
                                         @csrf
                                         @method('DELETE')
                                         <button class="btn btn-danger btn-sm rounded-pill w-100" onclick="return confirm('Yakin hapus invoice?')">Hapus</button>
                                     </form>
+                                    @endunless
                                 @elseif($invoice->agreement)
                                     <a class="btn btn-outline-primary btn-sm rounded-pill" href="{{ route('client.agreements.show', $invoice->agreement->id) }}">Lihat MoU</a>
+                                @endif
+                                @if(!$adminView && $invoice->delivery_note_exists)
+                                    <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('client.invoices.delivery-note.pdf', $invoice) }}">Unduh Surat Jalan</a>
                                 @endif
                             </div>
                         </td>

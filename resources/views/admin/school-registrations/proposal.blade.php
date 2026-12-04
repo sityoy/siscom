@@ -29,9 +29,9 @@
                     <select class="form-control" id="proposal-client" name="client_id">
                         <option value="">Isi data sekolah secara manual</option>
                         @foreach ($clients as $client)
-                            <option value="{{ $client->id }}" data-school="{{ $client->company }}"
+                            <option value="{{ $client->id }}" data-school="{{ $client->signatureCompanyName() }}"
                                     data-signer="{{ $client->authorized_official_name }}" data-title="{{ $client->authorized_official_title }}"
-                                    @selected((string) old('client_id') === (string) $client->id)>{{ $client->company }}</option>
+                                    @selected((string) old('client_id') === (string) $client->id)>{{ $client->signatureCompanyName() }}</option>
                         @endforeach
                     </select>
                 </div>

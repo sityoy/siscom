@@ -12,6 +12,13 @@ class SchoolOffer extends Model
 
     protected function casts(): array
     {
-        return ['letter_date' => 'date', 'archived_at' => 'datetime', 'created_by' => 'integer'];
+        return [
+            'letter_date' => 'date',
+            'archived_at' => 'datetime',
+            'created_by' => 'integer',
+            'proposal_details' => 'array',
+            'accepted_on' => 'date',
+            'acceptance' => 'array',
+        ];
     }
 }

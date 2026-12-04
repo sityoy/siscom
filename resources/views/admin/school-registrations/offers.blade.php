@@ -38,6 +38,10 @@
                                     <a class="btn btn-sm btn-outline-primary" href="{{ route('school-registrations.offers.download', [$offer, 'pdf']) }}">PDF</a>
                                     <a class="btn btn-sm btn-outline-primary" href="{{ route('school-registrations.offers.download', [$offer, 'docx']) }}">Word</a>
                                     <a class="btn btn-sm btn-outline-secondary" href="{{ route('school-registrations.offers.download', [$offer, 'print']) }}" target="_blank" rel="noopener">Cetak</a>
+                                    @if($offer->accepted_on || ! $archived)
+                                        <a class="btn btn-sm {{ $offer->accepted_on ? 'btn-outline-success' : 'btn-outline-primary' }}"
+                                            href="{{ route('school-registrations.offers.acceptance', $offer) }}">{{ $offer->accepted_on ? 'Lihat kesepakatan' : 'Catat kesepakatan' }}</a>
+                                    @endif
                                     @unless($archived)
                                         <form method="post" action="{{ route('school-registrations.offers.archive', $offer) }}"
                                               onsubmit="return confirm('Pindahkan surat ini ke arsip?')">
