@@ -733,16 +733,88 @@ class SystemSmokeTest extends TestCase
         $form = route('school-registrations.offers.acceptance', $offer);
         $store = route('school-registrations.offers.acceptance.store', $offer);
         $this->get($form)->assertOk()->assertSee('Pilih minimal 1 dan maksimal 3 modul');
-        $terms = ['package' => 'pilihan', 'accepted_on' => '2026-12-04', 'basis' => 'bulan', 'amount' => 1750000];
+        $terms = [
+            'package' => 'pilihan', 'accepted_on' => '2026-12-04', 'basis' => 'bulan',
+            'amount' => 1750000, 'cbt_rate' => 10000, 'units' => 200,
+        ];
         $this->post($store, $terms)->assertSessionHasErrors('modules');
         $this->post($store, $terms + ['modules' => ['absensi', 'guru', 'keuangan', 'sarpras']])->assertSessionHasErrors('modules');
         $this->post($store, ['package' => 'lengkap'] + $terms)->assertSessionHasErrors('package');
         $this->post($store, $terms + ['modules' => ['guru', 'sarpras']])->assertRedirect($form);
         $this->assertSame(['cbt', 'guru', 'sarpras'], $offer->fresh()->acceptance['modules']);
-        $this->get($form)->assertOk()->assertSee('Rp 1.750.000')->assertSee('Sarana dan prasarana');
+        $this->assertSame(2000000, $offer->fresh()->acceptance['cbt_subtotal']);
+        $this->assertSame(3750000, $offer->fresh()->acceptance['total']);
+        $this->get($form)->assertOk()->assertSee('Rp 1.750.000')->assertSee('Rp 3.750.000')->assertSee('Sarana dan prasarana');
         $this->post($store, ['amount' => 1000] + $terms + ['modules' => ['guru']])->assertRedirect($form);
         $this->assertSame(1750000, $offer->fresh()->acceptance['amount']);
         $this->actingAs($this->clientUser)->get($form)->assertForbidden();
+    }
+
+    public function test_offer_quotes_cbt_per_student_and_records_the_selected_website_scope(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 4));
+        $endpoint = route('school-registrations.proposal.pdf');
+        $data = [
+            'school' => 'SMK Contoh', 'date' => '2026-12-04', 'period' => 'semester',
+            'packages' => ['cbt', 'pilihan', 'lengkap', 'website'], 'modules' => ['guru'],
+            'cbt_rate' => 15000, 'cbt_units' => 200,
+            'prices' => ['pilihan' => 500000, 'lengkap' => 750000, 'website' => 1000000],
+            'proposal_format' => 'principal', 'output' => 'finalize',
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+        ];
+
+        $this->actingAs($this->admin)->post($endpoint, $data)->assertSessionHasErrors('website_features');
+        $this->post($endpoint, $data + ['website_features' => ['profil', 'galeri']])
+            ->assertRedirect(route('school-registrations.offers.index'));
+
+        $offer = \App\Models\SchoolOffer::sole();
+        $this->assertSame(['profil', 'galeri'], $offer->proposal_details['website_features']);
+        $this->assertSame(15000, $offer->proposal_details['cbt_rate']);
+        $this->assertSame(200, $offer->proposal_details['cbt_units']);
+
+        $path = tempnam(sys_get_temp_dir(), 'sis-cbt-offer-');
+        try {
+            file_put_contents($path, base64_decode($offer->docx_content, true));
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($path));
+            $xml = $zip->getFromName('word/document.xml');
+            $this->assertStringContainsString('200 siswa × Rp 15.000 = Rp 3.000.000', $xml);
+            $this->assertStringContainsString('Total Rp 3.500.000', $xml);
+            $this->assertStringContainsString('Total Rp 3.750.000', $xml);
+            $this->assertStringContainsString('Rp 1.000.000', $xml);
+            $this->assertStringContainsString('Galeri kegiatan', $xml);
+            $this->assertStringNotContainsString('Berita dan pengumuman', $xml);
+            $zip->close();
+        } finally {
+            unlink($path);
+        }
+
+        $form = route('school-registrations.offers.acceptance', $offer);
+        $store = route('school-registrations.offers.acceptance.store', $offer);
+        $terms = [
+            'package' => 'pilihan', 'accepted_on' => '2026-12-04', 'basis' => 'semester',
+            'amount' => 500000, 'modules' => ['guru'], 'include_website' => '1', 'website_fee' => 1000000,
+        ];
+        $this->post($store, $terms)->assertSessionHasErrors(['cbt_rate', 'units', 'website_features']);
+
+        $terms += ['cbt_rate' => 15000, 'units' => 200];
+        $this->post($store, $terms + ['website_features' => ['berita']])->assertSessionHasErrors('website_features.0');
+        $this->post($store, $terms + ['website_features' => ['galeri']])->assertRedirect($form);
+        $this->assertSame(4500000, $offer->fresh()->acceptance['total']);
+        $this->assertSame(['galeri'], $offer->fresh()->acceptance['website_features']);
+        $this->get($form)->assertOk()->assertSee('Rp 4.500.000')->assertSee('Galeri kegiatan');
+
+        $websiteOffer = $offer->replicate(['accepted_on', 'accepted_by', 'acceptance']);
+        $websiteOffer->submission_token = (string) \Illuminate\Support\Str::uuid();
+        $websiteOffer->letter_number = '002/SPW/SIS/XII/2026';
+        $websiteOffer->proposal_details = ['packages' => ['website'], 'website_features' => ['profil']];
+        $websiteOffer->save();
+        $this->post(route('school-registrations.offers.acceptance.store', $websiteOffer), [
+            'package' => 'website', 'accepted_on' => '2026-12-04',
+            'website_fee' => 850000, 'website_features' => ['profil'],
+        ])->assertRedirect(route('school-registrations.offers.acceptance', $websiteOffer));
+        $this->assertSame(850000, $websiteOffer->fresh()->acceptance['total']);
+        $this->assertSame([], $websiteOffer->fresh()->acceptance['modules']);
     }
 
     public function test_delivery_note_uses_shippable_invoice_items_and_a_stable_number(): void

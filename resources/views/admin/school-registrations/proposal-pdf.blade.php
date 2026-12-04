@@ -6,6 +6,7 @@
 h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt;page-break-after:avoid}p{margin:5pt 0}ul{margin:4pt 0 6pt;padding-left:17pt}li{margin:0 0 2pt}
 .prices td,.prices th,.catalog-grid td,.catalog-grid th{border:0.7pt solid #9aacc1;padding:5pt;text-align:left;vertical-align:top}
 .prices th,.catalog-grid th{background:#eaf0f6}
+.catalog-grid td,.catalog-grid th{padding:3pt 5pt}
 .prices tr,.catalog-grid tr,.letterhead{page-break-inside:avoid}
 .prices thead,.catalog-grid thead{display:table-header-group}
 .proposal-contact{page-break-after:avoid}
@@ -58,30 +59,49 @@ h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt
     <p>Kami menawarkan layanan pengelolaan sekolah dan ujian berbasis komputer. Sekolah dapat memilih layanan sesuai kebutuhan operasional, jumlah bidang yang terlibat, dan agenda ujian.</p>
 @endif
 <h2>Pilihan layanan dan harga penawaran</h2>
-<table class="prices"><thead><tr><th>Paket</th><th style="width:43%">Tarif dan dasar penghitungan</th></tr></thead><tbody>
-@foreach($packages as $key=>[$name,$description])
+<table class="prices"><thead><tr><th>Paket</th><th style="width:64%">Tarif dan dasar penghitungan</th></tr></thead><tbody>
 @php
-    $basis = $data['cbt_basis'] ?? 'kesepakatan';
-    $price = $data['prices'][$key] ?? null;
-    $units = $data['cbt_units'] ?? null;
-    $formatRupiah = fn ($value) => 'Rp '.number_format($value, 0, ',', '.');
+    $cbtRate = $data['cbt_rate'] ?? null;
+    $students = $data['cbt_units'] ?? null;
+    $cbtSubtotal = \App\Support\SchoolOfferPricing::cbtSubtotal($cbtRate, $students);
+    $formatRupiah = \App\Support\SchoolOfferPricing::rupiah(...);
 @endphp
-<tr><td><strong>{{ $name }}</strong><br>{{ $description }}</td>
-<td>
-    @if($price !== null){{ $formatRupiah($price) }}<br>@endif
-    @if($key === 'cbt')
-        {{ $cbtBases[$basis] }}
-        @if($basis !== 'kesepakatan' && $units && $price !== null)
-            <br>{{ number_format($units, 0, ',', '.') }} {{ $basis }} × {{ $formatRupiah($price) }} = <strong>{{ $formatRupiah($units * $price) }}</strong>
-        @endif
-        @if(!empty($data['cbt_note']))<br>{{ $data['cbt_note'] }}@endif
-    @else
-        Per {{ $data['period'] }}
-    @endif
-    @if($price === null && ($key !== 'cbt' || $basis !== 'kesepakatan'))<br>Tarif akan disepakati bersama.@endif
-</td></tr>
+@foreach($packages as $key => [$name])
+    @php
+        $includesCbt = in_array($key, \App\Support\SchoolOfferPricing::WITH_CBT, true);
+        $fee = $data['prices'][$key] ?? null;
+        $total = \App\Support\SchoolOfferPricing::packageTotal($key, $cbtSubtotal, $fee);
+    @endphp
+    <tr>
+        <td><strong>{{ $name }}</strong></td>
+        <td>
+            @if($includesCbt)
+                @if($cbtSubtotal !== null)
+                    CBT: {{ number_format($students, 0, ',', '.') }} siswa × {{ $formatRupiah($cbtRate) }} = {{ $formatRupiah($cbtSubtotal) }}
+                @else
+                    CBT: {{ $cbtRate !== null ? $formatRupiah($cbtRate).'/siswa' : 'tarif per siswa menyusul' }}
+                    @if($students) · {{ number_format($students, 0, ',', '.') }} siswa @endif
+                @endif
+                @if($key !== 'cbt')<br>@endif
+            @endif
+            @if($key !== 'cbt')
+                {{ \App\Support\SchoolOfferPricing::SERVICE_LABELS[$key] }}:
+                {{ $fee === null ? 'menyusul' : $formatRupiah($fee) }}
+                ({{ $key === 'website' ? 'sekali bayar' : 'per '.$data['period'] }})
+            @endif
+            @if($includesCbt && $key !== 'cbt' && $total !== null)
+                <br><strong>Total {{ $formatRupiah($total) }}</strong>
+            @endif
+        </td>
+    </tr>
 @endforeach
 </tbody></table>
+@if(!empty($data['cbt_note']))
+    <p><strong>Ketentuan tarif CBT</strong><br>{{ $data['cbt_note'] }}</p>
+@endif
+@if(isset($packages['website']))
+    <p>Website Sekolah dapat dipilih sebagai layanan tersendiri atau ditambahkan ke paket yang disepakati.</p>
+@endif
 @if(isset($packages['pilihan']))
     <h2 class="offer-modules">Modul untuk paket CBT + Modul Pilihan</h2>
     <p>{{ implode(', ', $selectedModules) }}.</p>
@@ -92,8 +112,7 @@ h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt
 @include('admin.school-registrations.offer-signature')
 @include('admin.school-registrations.proposal-catalog')
 @else
-<h2>Pelaksanaan</h2><p>Sekolah memilih paket dan menyampaikan NPSN serta kontak penanggung jawab. Setelah harga, modul, dan masa layanan disepakati, SIS memverifikasi pendaftaran dan mengaktifkan akses. Untuk paket CBT, kepala sekolah menyiapkan akun pengelola ujian melalui portal.</p>
-<h2>Konfirmasi penawaran</h2><p>Mohon sampaikan pilihan paket dan periode kepada tim SIS untuk penyusunan dokumen kerja sama dan invoice. Harga yang masih kosong dibahas sebelum kesepakatan.</p>
+<h2>Konfirmasi penawaran</h2><p>Sampaikan pilihan paket, periode, NPSN, dan kontak penanggung jawab sekolah kepada tim SIS. Kami akan mengonfirmasi harga dan menyiapkan dokumen kerja sama serta invoice.</p>
 @include('admin.school-registrations.proposal-catalog')
 <p class="proposal-contact"><strong>Kontak penawaran</strong> &nbsp; WhatsApp 0813-8320-5359 &bull; Email sityoyitsolutions@gmail.com</p>
 @include('pdf.signatures', [

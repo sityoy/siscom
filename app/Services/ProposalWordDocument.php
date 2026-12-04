@@ -73,7 +73,7 @@ class ProposalWordDocument
         $columns = match ($class) {
             'letterhead' => $offer ? [26, 74] : [27, 73],
             'offer-metadata' => [14, 86],
-            'prices' => [57, 43],
+            'prices' => [36, 64],
             'catalog-grid' => [30, 70],
             default => str_contains($table->getElementsByTagName('tr')->item(0)->firstElementChild?->getAttribute('style') ?? '', '60%')
                 ? [60, 40] : [40, 20, 40],

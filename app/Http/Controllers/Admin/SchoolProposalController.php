@@ -9,7 +9,7 @@ use App\Models\Invoice;
 use App\Models\SchoolOffer;
 use App\Services\InvoiceApprovalArtwork;
 use App\Services\ProposalWordDocument;
-use App\Support\SchoolCbtPricing;
+use App\Support\SchoolOfferPricing;
 use BaconQrCode\Renderer\GDLibRenderer;
 use BaconQrCode\Writer;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -31,6 +31,16 @@ class SchoolProposalController extends Controller
         'cbt' => ['CBT Sekolah', 'Bank soal, penjadwalan ujian, akun peserta, pemantauan pelaksanaan, dan koreksi hasil ujian.'],
         'pilihan' => ['CBT + Modul Pilihan', 'Layanan CBT dengan modul portal yang dipilih sekolah.'],
         'lengkap' => ['Portal Sekolah + CBT', 'Seluruh modul Portal Sekolah serta layanan ujian CBT untuk sekolah.'],
+        'website' => ['Website Sekolah', 'Pembuatan website resmi sekolah sesuai halaman dan fitur yang dipilih.'],
+    ];
+
+    public const WEBSITE_FEATURES = [
+        'profil' => 'Profil dan informasi sekolah',
+        'berita' => 'Berita dan pengumuman',
+        'galeri' => 'Galeri kegiatan',
+        'penerimaan' => 'Informasi penerimaan murid baru',
+        'kontak' => 'Kontak dan lokasi',
+        'tautan' => 'Tautan menuju layanan Portal atau CBT sekolah yang dipilih',
     ];
 
     public const MODULE_NOTICE = 'Apabila diperlukan penambahan atau perubahan modul, silakan menghubungi tim Sityoy IT Solutions.';
@@ -74,7 +84,7 @@ class SchoolProposalController extends Controller
             'moduleNotice' => self::MODULE_NOTICE,
             'formats' => self::FORMATS,
             'signatureModes' => Invoice::COMPANY_SIGNATURE_MODES,
-            'cbtBases' => SchoolCbtPricing::BASES,
+            'websiteFeatures' => self::WEBSITE_FEATURES,
             'modules' => array_diff_key(SchoolRegistrationController::MODULES, ['cbt'=>true]),
         ]);
     }
@@ -103,17 +113,32 @@ class SchoolProposalController extends Controller
             'title' => 'exclude_if:proposal_format,principal|required|string|max:80',
             'period'=>'required|in:bulan,semester,tahun', 'packages'=>'required|array|min:1',
             'packages.*'=>['required','distinct',Rule::in(array_keys(self::PACKAGES))],
-            'prices'=>'nullable|array:portal,cbt,pilihan,lengkap','prices.*'=>'nullable|integer|min:0|max:9999999999999',
-            'cbt_basis'=>['nullable',Rule::in(array_keys(SchoolCbtPricing::BASES))],
-            'cbt_units'=>'nullable|integer|min:1|max:100000',
+            'prices' => ['nullable', 'array:'.implode(',', array_keys(self::PACKAGES))],
+            'prices.*' => 'nullable|integer|min:0|max:9999999999999',
+            'cbt_rate' => 'nullable|integer|min:0|max:9999999999999',
+            'cbt_units' => 'nullable|integer|min:1|max:100000',
+            'website_features' => [
+                Rule::excludeIf(fn () => ! in_array('website', (array) $request->input('packages'), true)),
+                'required', 'array', 'min:1',
+            ],
+            'website_features.*' => ['required', 'distinct', Rule::in(array_keys(self::WEBSITE_FEATURES))],
             'cbt_note'=>'nullable|string|max:500',
             'modules' => [Rule::requiredIf(fn () => in_array('pilihan', (array) $request->input('packages'), true)), 'nullable', 'array', 'min:1', 'max:3'],
             'modules.*' => ['required', 'distinct', Rule::in(array_keys($modules))],
         ], [
+            'website_features.required' => 'Pilih minimal satu fitur Website Sekolah.',
             'modules.required' => 'Pilih minimal 1 modul untuk paket CBT + Modul Pilihan.',
             'modules.min' => 'Pilih minimal 1 modul.',
             'modules.max' => 'Pilih maksimal 3 modul. '.self::MODULE_NOTICE,
         ]);
+        if (array_intersect($data['packages'], SchoolOfferPricing::WITH_CBT)) {
+            $legacyRate = $request->input('cbt_basis', 'siswa') === 'siswa' ? ($data['prices']['cbt'] ?? null) : null;
+            $data['cbt_rate'] = $data['cbt_rate'] ?? $legacyRate;
+        } else {
+            unset($data['cbt_rate'], $data['cbt_units'], $data['cbt_note']);
+        }
+        unset($data['prices']['cbt']);
+
         $output = $data['output'] ?? 'pdf';
         $token = $data['submission_token'] ?? null;
         unset($data['output'], $data['submission_token']);
@@ -136,7 +161,8 @@ class SchoolProposalController extends Controller
             'data'=>$data, 'clientId'=>$clientId, 'packages'=>array_intersect_key(self::PACKAGES, array_flip($data['packages'])),
             'modules'=>$modules,
             'selectedModules'=>array_intersect_key($modules, array_flip($data['modules'] ?? [])),
-            'details'=>self::DETAILS, 'cbtDetails'=>self::CBT_DETAILS, 'cbtBases'=>SchoolCbtPricing::BASES,
+            'details'=>self::DETAILS, 'cbtDetails'=>self::CBT_DETAILS,
+            'selectedWebsiteFeatures' => array_intersect_key(self::WEBSITE_FEATURES, array_flip($data['website_features'] ?? [])),
             'company'=>$company, 'logoPath'=>is_file($logo) ? $logo : public_path($principal ? 'logo/sis-penawaran.png' : 'logo/siscombg2.png'),
             'principal' => $principal, 'approvalImages' => $principal ? [] : $approvalImages, 'verification' => $verification,
             'moduleNotice' => self::MODULE_NOTICE,
@@ -196,6 +222,11 @@ class SchoolProposalController extends Controller
                 'proposal_details' => [
                     'packages' => array_keys($document['packages']),
                     'modules' => array_keys($document['selectedModules']),
+                    'website_features' => array_keys($document['selectedWebsiteFeatures']),
+                    'cbt_rate' => $data['cbt_rate'] ?? null,
+                    'cbt_units' => $data['cbt_units'] ?? null,
+                    'prices' => array_intersect_key($data['prices'] ?? [], $document['packages']),
+                    'period' => $data['period'],
                 ],
                 'pdf_content' => base64_encode($pdf),
                 'docx_content' => base64_encode($docx),

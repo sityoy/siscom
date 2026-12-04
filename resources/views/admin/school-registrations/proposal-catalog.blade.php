@@ -17,14 +17,17 @@
                 <td>@foreach($cbtDetails as $detail){{ $detail }}@unless($loop->last)<br>@endunless @endforeach</td>
             </tr>
         @endif
+        @if(isset($packages['website']))
+            <tr>
+                <td><strong>Website Sekolah</strong></td>
+                <td>{{ implode(', ', $selectedWebsiteFeatures) }}.</td>
+            </tr>
+        @endif
         @foreach($catalogModules as $module => $label)
             <tr><td><strong>{{ $label }}</strong></td><td>{{ $details[$module] }}</td></tr>
         @endforeach
     </tbody>
 </table>
 @if(isset($packages['pilihan']))
-    <h2>Modul pilihan dalam penawaran</h2>
-    <p>Pilih minimal 1 dan maksimal 3 modul portal. CBT Sekolah sudah termasuk dalam paket.</p>
-    <p><strong>Modul yang ditawarkan</strong><br>{{ implode(', ', $selectedModules) }}.</p>
-    <p>Modul final, dasar tarif, dan nominal dicatat saat kesepakatan dikonfirmasi.</p>
+    <p><strong>Modul pilihan dalam penawaran</strong><br>{{ implode(', ', $selectedModules) }}.</p>
 @endif

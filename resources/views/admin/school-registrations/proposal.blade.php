@@ -87,7 +87,7 @@
             <div class="card-body">
                 <h2 class="h5 mb-3" id="proposal-pricing">Paket dan tarif</h2>
                 <div class="form-group">
-                    <label for="proposal-period">Periode harga Portal dan paket gabungan</label>
+                    <label for="proposal-period">Periode biaya Portal dan modul</label>
                     <select class="form-control" id="proposal-period" name="period">
                         @foreach(['bulan', 'semester', 'tahun'] as $period)
                             <option value="{{ $period }}" @selected(old('period') === $period)>Per {{ $period }}</option>
@@ -100,31 +100,34 @@
                         <div class="col-md-8">
                             <label for="proposal-package-{{ $key }}">
                                 <input type="checkbox" id="proposal-package-{{ $key }}" name="packages[]" value="{{ $key }}"
-                                       @checked(in_array($key, old('packages', array_keys($packages))))> {{ $name }}
+                                       @checked(in_array($key, (array) old('packages', array_diff(array_keys($packages), ['website'])), true))> {{ $name }}
                             </label>
                             <p class="text-muted mb-2">{{ $description }}</p>
+                            @if(in_array($key, \App\Support\SchoolOfferPricing::WITH_CBT, true))
+                                <p class="small font-weight-bold mb-2" data-cbt-total="{{ $key }}" aria-live="polite"></p>
+                            @endif
                         </div>
-                        <div class="form-group col-md-4 mb-2">
-                            <label for="proposal-price-{{ $key }}">Tarif {{ $name }} (Rp)</label>
-                            <input class="form-control" id="proposal-price-{{ $key }}" name="prices[{{ $key }}]" value="{{ old('prices.'.$key) }}"
-                                   type="number" min="0" max="9999999999999">
-                        </div>
+                        @if($key !== 'cbt')
+                            <div class="form-group col-md-4 mb-2">
+                                <label for="proposal-price-{{ $key }}">{{ \App\Support\SchoolOfferPricing::SERVICE_LABELS[$key] }} (Rp)</label>
+                                <input class="form-control" id="proposal-price-{{ $key }}" name="prices[{{ $key }}]" value="{{ old('prices.'.$key) }}"
+                                       type="number" min="0" max="9999999999999">
+                            </div>
+                        @endif
                     </div>
                 @endforeach
 
-                <fieldset class="border rounded p-3 my-3">
-                    <legend class="h6 w-auto px-2">Dasar tarif CBT Sekolah saja</legend>
+                <fieldset class="border rounded p-3 my-3" id="proposal-cbt-rates">
+                    <legend class="h6 w-auto px-2">Tarif CBT untuk semua paket yang mencakup CBT</legend>
+                    <p class="small text-muted">Total paket dihitung dari tarif CBT × jumlah siswa, ditambah biaya modul pilihan atau Portal Sekolah sesuai paket.</p>
                     <div class="form-row">
                         <div class="form-group col-md-6">
-                            <label for="cbt-basis">Metode tarif</label>
-                            <select class="form-control" id="cbt-basis" name="cbt_basis">
-                                @foreach($cbtBases as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('cbt_basis', 'kesepakatan') === $key)>{{ $label }}</option>
-                                @endforeach
-                            </select>
+                            <label for="cbt-rate">Tarif CBT per siswa (Rp)</label>
+                            <input class="form-control" id="cbt-rate" name="cbt_rate" type="number" min="0"
+                                max="9999999999999" value="{{ old('cbt_rate', old('prices.cbt')) }}">
                         </div>
                         <div class="form-group col-md-6">
-                            <label for="cbt-units">Jumlah siswa atau ujian <small>(opsional)</small></label>
+                            <label for="cbt-units">Jumlah siswa</label>
                             <input class="form-control" id="cbt-units" name="cbt_units" value="{{ old('cbt_units') }}"
                                    type="number" min="1" max="100000">
                         </div>
@@ -151,6 +154,17 @@
                     @endif
                     <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
                 </fieldset>
+
+                <fieldset id="proposal-website-features" class="border rounded p-3 mt-3">
+                    <legend class="h6 w-auto px-2">Cakupan Website Sekolah</legend>
+                    <p class="small text-muted">Pilih halaman dan fitur yang akan dikerjakan untuk sekolah. Biaya pembuatan ditawarkan sekali bayar.</p>
+                    @foreach($websiteFeatures as $code => $feature)
+                        <label class="d-block mb-2">
+                            <input type="checkbox" name="website_features[]" value="{{ $code }}"
+                                   @checked(in_array($code, (array) old('website_features', []), true))> {{ $feature }}
+                        </label>
+                    @endforeach
+                </fieldset>
             </div>
         </section>
         <p class="small text-muted">PDF dan Word mencakup tabel harga dan katalog layanan sesuai paket yang ditawarkan.</p>
@@ -173,6 +187,31 @@
             const moduleGroup = document.getElementById('proposal-modules');
             const modules = [...moduleGroup.querySelectorAll('input[type=checkbox]')];
             const moduleCount = document.getElementById('proposal-modules-count');
+            const cbtFields = document.getElementById('proposal-cbt-rates');
+            const websiteFields = document.getElementById('proposal-website-features');
+            const websitePackage = document.getElementById('proposal-package-website');
+            const websiteChoices = [...websiteFields.querySelectorAll('input')];
+            const currency = new Intl.NumberFormat('id-ID', {style: 'currency', currency: 'IDR', maximumFractionDigits: 0});
+            const number = field => /^\d+$/.test(field.value) ? BigInt(field.value) : null;
+
+            function syncPricing() {
+                const rate = number(document.getElementById('cbt-rate'));
+                const students = number(document.getElementById('cbt-units'));
+                const subtotal = rate === null || students === null ? null : rate * students;
+                let hasCbt = false;
+                document.querySelectorAll('[data-cbt-total]').forEach(output => {
+                    const key = output.dataset.cbtTotal;
+                    const enabled = document.getElementById('proposal-package-' + key).checked;
+                    hasCbt ||= enabled;
+                    const fee = key === 'cbt' ? 0n : number(document.getElementById('proposal-price-' + key));
+                    output.textContent = enabled && subtotal !== null && fee !== null ? 'Total ' + currency.format(subtotal + fee) : '';
+                });
+                cbtFields.hidden = cbtFields.disabled = !hasCbt;
+
+                websiteFields.hidden = websiteFields.disabled = !websitePackage.checked;
+                websiteChoices[0].setCustomValidity(websitePackage.checked && !websiteChoices.some(input => input.checked)
+                    ? 'Pilih minimal satu fitur Website Sekolah.' : '');
+            }
 
             function syncRecipient() {
                 document.getElementById('proposal-recipient-title').textContent =
@@ -222,9 +261,11 @@
             format.addEventListener('change', syncFormat);
             optionalPackage.addEventListener('change', syncModules);
             moduleGroup.addEventListener('change', syncModules);
+            optionalPackage.form.addEventListener('input', syncPricing);
             school.readOnly = client.value !== '';
             syncFormat();
             syncModules();
+            syncPricing();
         })();
     </script>
 @endsection

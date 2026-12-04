@@ -12,10 +12,31 @@
             <dl>
                 <dt>Tanggal kesepakatan</dt><dd>{{ $offer->accepted_on->locale('id')->translatedFormat('d F Y') }}</dd>
                 <dt>Paket</dt><dd>{{ $terms['package_name'] }}</dd>
-                <dt>Modul disepakati</dt><dd><ul class="pl-4">@foreach($terms['module_names'] as $module)<li>{{ $module }}</li>@endforeach</ul></dd>
-                <dt>Tarif</dt><dd>Rp {{ number_format($terms['amount'], 0, ',', '.') }} · {{ $terms['basis_label'] }}</dd>
-                @if($terms['units'])
-                    <dt>Jumlah dan total</dt><dd>{{ number_format($terms['units'], 0, ',', '.') }} {{ $terms['basis'] }} · Rp {{ number_format($terms['amount'] * $terms['units'], 0, ',', '.') }}</dd>
+                @if(!empty($terms['module_names']))
+                    <dt>Modul disepakati</dt><dd><ul class="pl-4">@foreach($terms['module_names'] as $module)<li>{{ $module }}</li>@endforeach</ul></dd>
+                @endif
+                @if(array_key_exists('total', $terms))
+                    @if($terms['cbt_subtotal'] !== null)
+                        <dt>CBT per siswa</dt>
+                        <dd>{{ number_format($terms['units'], 0, ',', '.') }} siswa × {{ \App\Support\SchoolOfferPricing::rupiah($terms['cbt_rate']) }} = {{ \App\Support\SchoolOfferPricing::rupiah($terms['cbt_subtotal']) }}</dd>
+                    @endif
+                    @if($terms['amount'] !== null)
+                        <dt>{{ \App\Support\SchoolOfferPricing::SERVICE_LABELS[$terms['package']] }}</dt>
+                        <dd>{{ \App\Support\SchoolOfferPricing::rupiah($terms['amount']) }} · {{ $terms['basis_label'] }}</dd>
+                    @endif
+                    @if($terms['website_fee'] !== null)
+                        <dt>Website Sekolah</dt>
+                        <dd>
+                            {{ \App\Support\SchoolOfferPricing::rupiah($terms['website_fee']) }} · Sekali bayar
+                            <ul class="pl-4">@foreach($terms['website_feature_names'] as $feature)<li>{{ $feature }}</li>@endforeach</ul>
+                        </dd>
+                    @endif
+                    <dt>Total kesepakatan</dt><dd class="font-weight-bold">{{ \App\Support\SchoolOfferPricing::rupiah($terms['total']) }}</dd>
+                @else
+                    <dt>Tarif</dt><dd>{{ \App\Support\SchoolOfferPricing::rupiah($terms['amount']) }} · {{ $terms['basis_label'] }}</dd>
+                    @if($terms['units'])
+                        <dt>Jumlah dan total</dt><dd>{{ number_format($terms['units'], 0, ',', '.') }} {{ $terms['basis'] }} · {{ \App\Support\SchoolOfferPricing::rupiah($terms['amount'] * $terms['units']) }}</dd>
+                    @endif
                 @endif
                 @if($terms['note'])<dt>Ketentuan</dt><dd class="text-break">{{ $terms['note'] }}</dd>@endif
             </dl>
@@ -25,6 +46,7 @@
             @if($offer->proposal_details === null)
                 <p class="text-muted">Untuk surat lama, cocokkan paket dan modul dengan PDF penawaran sebelum menyimpan.</p>
             @endif
+            @php($initialPackage = old('package', count($packages) === 1 ? array_key_first($packages) : ''))
             <form method="post" action="{{ route('school-registrations.offers.acceptance.store', $offer) }}"
                 onsubmit="return confirm('Simpan paket, modul, dan tarif yang sudah disepakati?')">
                 @csrf
@@ -33,7 +55,7 @@
                         <select class="form-control" name="package" id="accepted-package" required>
                             <option value="">Pilih paket</option>
                             @foreach($packages as $code => [$name])
-                                <option value="{{ $code }}" @selected(old('package', count($packages) === 1 ? array_key_first($packages) : '') === $code)>{{ $name }}</option>
+                                <option value="{{ $code }}" @selected($initialPackage === $code)>{{ $name }}</option>
                             @endforeach
                         </select>
                     </label>
@@ -52,22 +74,51 @@
                         @endforeach
                     </fieldset>
                 @endif
-                <div class="form-row">
-                    <label class="col-md mb-3">Dasar tarif
-                        <select class="form-control" name="basis" id="accepted-basis" required>
-                            @foreach($bases as $code => $name)
-                                <option value="{{ $code }}" data-cbt="{{ in_array($code, $cbtBases, true) ? '1' : '0' }}"
-                                    @selected(old('basis', 'kesepakatan') === $code)>{{ $name }}</option>
-                            @endforeach
-                        </select>
+                <fieldset id="accepted-cbt" class="border rounded p-3 mb-3">
+                    <legend class="h6 w-auto px-2">CBT per siswa</legend>
+                    <div class="form-row">
+                        <label class="col-md mb-2">Tarif CBT per siswa (Rp)
+                            <input class="form-control" type="number" name="cbt_rate" min="0" max="9999999999999" required
+                                value="{{ old('cbt_rate', $offer->proposal_details['cbt_rate'] ?? null) }}">
+                        </label>
+                        <label class="col-md mb-2">Jumlah siswa
+                            <input class="form-control" type="number" name="units" min="1" max="100000" required
+                                value="{{ old('units', $offer->proposal_details['cbt_units'] ?? null) }}">
+                        </label>
+                    </div>
+                </fieldset>
+                <fieldset id="accepted-service">
+                    <div class="form-row">
+                        <label class="col-md mb-3">Dasar tarif layanan
+                            <select class="form-control" name="basis" required>
+                                @foreach($bases as $code => $name)
+                                    <option value="{{ $code }}" @selected(old('basis', $offer->proposal_details['period'] ?? 'kesepakatan') === $code)>{{ $name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="col-md mb-3"><span id="accepted-service-label">Biaya layanan</span> (Rp)
+                            <input class="form-control" type="number" name="amount" min="0" max="9999999999999" required
+                                value="{{ old('amount', $offer->proposal_details['prices'][$initialPackage] ?? null) }}">
+                        </label>
+                    </div>
+                </fieldset>
+                @if(isset($packages['website']))
+                    <label id="accepted-website-option" class="mb-2">
+                        <input id="accepted-website-addon" type="checkbox" name="include_website" value="1" @checked(old('include_website'))>
+                        Tambahkan Website Sekolah
                     </label>
-                    <label class="col-md mb-3">Tarif disepakati (Rp)
-                        <input class="form-control" type="number" name="amount" min="0" max="9999999999999" required value="{{ old('amount') }}">
-                    </label>
-                    <label class="col-md mb-3" id="accepted-units">Jumlah siswa atau ujian
-                        <input class="form-control" type="number" name="units" min="1" max="100000" value="{{ old('units') }}">
-                    </label>
-                </div>
+                    <fieldset id="accepted-website" class="border rounded p-3 mb-3">
+                        <legend class="h6 w-auto px-2">Cakupan Website Sekolah</legend>
+                        @foreach($websiteFeatures as $code => $feature)
+                            <label class="d-block mb-2"><input type="checkbox" name="website_features[]" value="{{ $code }}"
+                                @checked(in_array($code, (array) old('website_features', array_keys($websiteFeatures)), true))> {{ $feature }}</label>
+                        @endforeach
+                        <label class="d-block mb-2">Biaya pembuatan, sekali bayar (Rp)
+                            <input class="form-control" type="number" name="website_fee" min="0" max="9999999999999" required
+                                value="{{ old('website_fee', $offer->proposal_details['prices']['website'] ?? null) }}">
+                        </label>
+                    </fieldset>
+                @endif
                 <label class="d-block mb-3">Ketentuan kesepakatan
                     <textarea class="form-control" name="note" maxlength="1000" rows="3">{{ old('note') }}</textarea>
                 </label>
@@ -77,8 +128,17 @@
                 (() => {
                     const pkg = document.getElementById('accepted-package');
                     const modules = document.getElementById('accepted-modules');
-                    const basis = document.getElementById('accepted-basis');
-                    const units = document.getElementById('accepted-units');
+                    const cbt = document.getElementById('accepted-cbt');
+                    const service = document.getElementById('accepted-service');
+                    const serviceLabel = document.getElementById('accepted-service-label');
+                    const serviceAmount = service.querySelector('[name=amount]');
+                    const quotedPrices = @json($offer->proposal_details['prices'] ?? []);
+                    const serviceLabels = @json(\App\Support\SchoolOfferPricing::SERVICE_LABELS);
+                    const cbtPackages = @json(\App\Support\SchoolOfferPricing::WITH_CBT);
+                    const website = document.getElementById('accepted-website');
+                    const websiteAddon = document.getElementById('accepted-website-addon');
+                    const websiteOption = document.getElementById('accepted-website-option');
+                    const features = [...(website?.querySelectorAll('[type=checkbox]') || [])];
                     const choices = [...(modules?.querySelectorAll('input') || [])];
 
                     function update() {
@@ -90,18 +150,25 @@
                                 input.setCustomValidity(!modules.disabled && index === 0 && count === 0 ? 'Pilih minimal 1 modul.' : '');
                             });
                         }
-                        [...basis.options].forEach(option => {
-                            option.disabled = option.value !== 'kesepakatan' && (option.dataset.cbt === '1') !== (pkg.value === 'cbt');
-                        });
-                        if (basis.selectedOptions[0]?.disabled) basis.value = 'kesepakatan';
-                        units.hidden = !['siswa', 'ujian'].includes(basis.value);
-                        units.querySelector('input').disabled = units.hidden;
-                        units.querySelector('input').required = !units.hidden;
+                        cbt.hidden = cbt.disabled = !cbtPackages.includes(pkg.value);
+                        service.hidden = service.disabled = !['portal', 'pilihan', 'lengkap'].includes(pkg.value);
+                        serviceLabel.textContent = serviceLabels[pkg.value] || 'Biaya layanan';
+                        if (website) {
+                            const standalone = pkg.value === 'website';
+                            websiteOption.hidden = websiteAddon.disabled = !pkg.value || standalone;
+                            website.hidden = website.disabled = !standalone && (!pkg.value || !websiteAddon.checked);
+                            features[0]?.setCustomValidity(!website.disabled && !features.some(input => input.checked)
+                                ? 'Pilih minimal satu fitur Website Sekolah.' : '');
+                        }
                     }
 
-                    pkg.addEventListener('change', update);
+                    pkg.addEventListener('change', () => {
+                        serviceAmount.value = quotedPrices[pkg.value] ?? '';
+                        update();
+                    });
                     modules?.addEventListener('change', update);
-                    basis.addEventListener('change', update);
+                    websiteAddon?.addEventListener('change', update);
+                    website?.addEventListener('change', update);
                     update();
                 })();
             </script>
