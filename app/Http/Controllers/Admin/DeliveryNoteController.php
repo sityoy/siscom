@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CompanySetting;
 use App\Models\DeliveryNote;
 use App\Models\Invoice;
+use App\Services\DeliveryNoteNumbering;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -24,9 +25,9 @@ class DeliveryNoteController extends Controller
         return view('admin.invoices.delivery-note', compact('invoice'));
     }
 
-    public function store(Request $request, Invoice $invoice): RedirectResponse
+    public function store(Request $request, Invoice $invoice, DeliveryNoteNumbering $numbering): RedirectResponse
     {
-        $note = DB::transaction(function () use ($request, $invoice): DeliveryNote {
+        $note = DB::transaction(function () use ($request, $invoice, $numbering): DeliveryNote {
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
             $existing = $invoice->deliveryNote()->first(['id', 'number']);
             if ($existing) {
@@ -52,10 +53,7 @@ class DeliveryNoteController extends Controller
             }
 
             $date = CarbonImmutable::parse($data['shipped_on']);
-            DB::table('delivery_note_sequences')->insertOrIgnore(['year' => $date->year, 'last_number' => 0]);
-            $sequence = DB::table('delivery_note_sequences')->where('year', $date->year);
-            $next = $sequence->lockForUpdate()->first()->last_number + 1;
-            $number = sprintf('%03d/SJ/SIS/%s', $next, $date->format('m/Y'));
+            $number = $numbering->issue($date);
 
             $company = CompanySetting::first();
             $companyLogo = $company?->logo ? storage_path('app/public/'.$company->logo) : '';
@@ -79,12 +77,21 @@ class DeliveryNoteController extends Controller
                 'shipment' => $shipment,
                 'pdf_content' => base64_encode($pdf),
             ]);
-            $sequence->update(['last_number' => $next]);
 
             return $note;
         }, 3);
 
         return to_route('invoices.delivery-note.show', $invoice)->with('success', 'Surat Jalan '.$note->number.' tersimpan.');
+    }
+
+    public function destroy(Invoice $invoice, int $note, DeliveryNoteNumbering $numbering): RedirectResponse
+    {
+        DB::transaction(function () use ($invoice, $note, $numbering): void {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $numbering->delete($invoice->deliveryNote()->findOrFail($note, ['id', 'number', 'shipped_on']));
+        }, 3);
+
+        return to_route('invoices.delivery-note.show', $invoice)->with('success', 'Surat Jalan dihapus permanen. Surat Jalan baru dapat diterbitkan dari invoice ini.');
     }
 
     public function pdf(Request $request, Invoice $invoice): Response

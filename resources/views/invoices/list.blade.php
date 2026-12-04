@@ -156,13 +156,14 @@
                                     @if($invoice->status !== 'cancelled' || $invoice->agreement_exists)
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('agreements.create', $invoice) }}">{{ $invoice->agreement_exists ? 'Lihat MoU' : 'Buat MoU' }}</a>
                                     @endif
-                                    @unless($invoice->delivery_note_exists)
-                                    <form method="POST" action="{{ route('invoices.destroy', $invoice->id) }}">
+                                    <form method="POST" action="{{ route('invoices.destroy', $invoice) }}"
+                                        onsubmit="return confirm('Hapus permanen invoice ini beserta item, riwayat pembayaran, dan Surat Jalan yang terkait?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button class="btn btn-danger btn-sm rounded-pill w-100" onclick="return confirm('Yakin hapus invoice?')">Hapus</button>
+                                        <button class="btn btn-danger btn-sm rounded-pill w-100" type="submit">
+                                            {{ $invoice->delivery_note_exists ? 'Hapus Invoice dan Surat Jalan' : 'Hapus Invoice' }}
+                                        </button>
                                     </form>
-                                    @endunless
                                 @elseif($invoice->agreement)
                                     <a class="btn btn-outline-primary btn-sm rounded-pill" href="{{ route('client.agreements.show', $invoice->agreement->id) }}">Lihat MoU</a>
                                 @endif

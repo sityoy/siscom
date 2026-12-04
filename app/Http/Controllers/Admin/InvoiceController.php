@@ -8,6 +8,7 @@ use App\Models\Project;
 use Illuminate\Http\Request;
 use App\Models\InvoiceItem;
 use App\Mail\InvoiceMail;
+use App\Services\DeliveryNoteNumbering;
 use App\Services\InvoiceReminderScheduler;
 use App\Services\InvoiceApprovalArtwork;
 use Illuminate\Support\Facades\DB;
@@ -644,12 +645,13 @@ class InvoiceController extends Controller
         }, 3);
     }
 
-    public function destroy(Invoice $invoice)
+    public function destroy(Invoice $invoice, DeliveryNoteNumbering $numbering)
     {
-        DB::transaction(function () use ($invoice): void {
+        DB::transaction(function () use ($invoice, $numbering): void {
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
-            if ($invoice->deliveryNote()->exists()) {
-                throw ValidationException::withMessages(['invoice' => 'Invoice dengan Surat Jalan terbit harus tetap tercatat.']);
+            $note = $invoice->deliveryNote()->first(['id', 'number', 'shipped_on']);
+            if ($note) {
+                $numbering->delete($note);
             }
 
             $projectId = $invoice->project_id;
@@ -661,7 +663,7 @@ class InvoiceController extends Controller
             }
         }, 3);
 
-        return back()->with('success', 'Invoice berhasil dihapus');
+        return back()->with('success', 'Invoice dihapus permanen.');
     }
 
     public function pdf(Request $request, Invoice $invoice)

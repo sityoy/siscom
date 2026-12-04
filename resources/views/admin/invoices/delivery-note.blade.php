@@ -16,6 +16,12 @@
             </dl>
             <a class="btn btn-primary my-1" href="{{ route('invoices.delivery-note.pdf', $invoice) }}">Unduh PDF</a>
             <a class="btn btn-outline-primary my-1" href="{{ route('invoices.delivery-note.pdf', [$invoice, 'cetak' => 1]) }}" target="_blank" rel="noopener">Buka untuk cetak</a>
+            <form class="mt-3" method="post" action="{{ route('invoices.delivery-note.destroy', [$invoice, $note]) }}"
+                onsubmit="return confirm('Hapus permanen Surat Jalan ini? Bapak bisa menerbitkan Surat Jalan baru dari invoice yang sama.')">
+                @csrf
+                @method('DELETE')
+                <button class="btn btn-outline-danger" type="submit">Hapus Surat Jalan</button>
+            </form>
         @elseif($invoice->status === 'cancelled')
             <p class="mb-0">Invoice dibatalkan.</p>
         @else

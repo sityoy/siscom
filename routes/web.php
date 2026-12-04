@@ -122,6 +122,8 @@ Route::prefix('admin')->middleware(['auth', 'role:super_admin'])->group(function
     Route::get('invoices/{invoice}/surat-jalan', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'show'])->name('invoices.delivery-note.show');
     Route::post('invoices/{invoice}/surat-jalan', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'store'])->name('invoices.delivery-note.store');
     Route::get('invoices/{invoice}/surat-jalan/pdf', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'pdf'])->name('invoices.delivery-note.pdf');
+    Route::delete('invoices/{invoice}/surat-jalan/{note}', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'destroy'])
+        ->whereNumber('note')->name('invoices.delivery-note.destroy');
     Route::get('invoices/{invoice}/mou', [AgreementController::class, 'create'])->name('agreements.create');
     Route::post('invoices/{invoice}/mou', [AgreementController::class, 'store'])->name('agreements.store');
     Route::get('mou/{agreement}', [AgreementController::class, 'show'])->name('agreements.show');

@@ -841,14 +841,12 @@ class SystemSmokeTest extends TestCase
         $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertRedirect($form);
         $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertRedirect($form);
         $this->assertDatabaseCount('delivery_notes', 1);
-        $this->get($form)->assertOk()->assertSee('001/SJ/SIS/12/2026');
-        $bytes = $this->get($pdf)->assertOk()->assertDownload('Surat-Jalan-001-SJ-SIS-12-2026.pdf')->getContent();
+        $this->get($form)->assertOk()->assertSee('001/SJ/SIS/XII/2026');
+        $bytes = $this->get($pdf)->assertOk()->assertDownload('Surat-Jalan-001-SJ-SIS-XII-2026.pdf')->getContent();
         $this->assertStringStartsWith('%PDF-', $bytes);
 
         $item->update(['description' => 'Barang diganti pada invoice']);
         $this->assertSame($bytes, $this->get($pdf)->getContent());
-        $this->delete(route('invoices.destroy', $this->invoice))->assertSessionHasErrors('invoice');
-        $this->assertDatabaseHas('invoice_items', ['id' => $item->id]);
 
         $this->actingAs($this->clientUser)->get(route('client.invoices'))->assertOk()->assertSee('Unduh Surat Jalan');
         $this->assertSame($bytes, $this->get($clientPdf)->assertOk()->getContent());
@@ -856,6 +854,102 @@ class SystemSmokeTest extends TestCase
         $other->assignRole('client');
         $this->actingAs($other)->get($clientPdf)->assertForbidden();
         $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertForbidden();
+    }
+
+    public function test_delivery_note_and_invoice_can_be_permanently_deleted_and_created_again(): void
+    {
+        $invoice = $this->invoice;
+        $item = $invoice->items()->create([
+            'description' => 'Switch jaringan', 'item_type' => 'goods',
+            'qty' => 1, 'unit' => 'Unit', 'price' => 100000, 'total' => 100000,
+        ]);
+        $form = route('invoices.delivery-note.show', $invoice);
+        $store = route('invoices.delivery-note.store', $invoice);
+        $delivery = [
+            'shipped_on' => '2026-12-04', 'recipient' => 'Sekolah Pengujian',
+            'address' => 'Alamat tujuan', 'item_ids' => [$item->id],
+        ];
+
+        $this->actingAs($this->admin)->post($store, $delivery)->assertRedirect($form);
+        $this->get(route('invoices.index'))->assertOk()->assertSee('Hapus Invoice dan Surat Jalan');
+        $this->get($form)->assertOk()->assertSee('Hapus Surat Jalan');
+
+        $note = $invoice->deliveryNote()->sole();
+        $deleteNote = route('invoices.delivery-note.destroy', [$invoice, $note]);
+        $deleteInvoice = route('invoices.destroy', $invoice);
+        $this->actingAs($this->clientUser)->delete($deleteNote)->assertForbidden();
+        $this->delete($deleteInvoice)->assertForbidden();
+        $this->actingAs($this->admin)->delete($deleteNote)->assertRedirect($form);
+        $this->assertDatabaseMissing('delivery_notes', ['id' => $note->id]);
+        $this->assertDatabaseHas('invoice_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('payments', ['id' => $this->payment->id]);
+        $this->get(route('invoices.delivery-note.pdf', $invoice))->assertNotFound();
+        $this->get($form)->assertOk()->assertSee('Terbitkan Surat Jalan');
+
+        $this->post($store, ['recipient' => 'Tujuan baru'] + $delivery)->assertRedirect($form);
+        $newNote = $invoice->deliveryNote()->sole();
+        $this->assertSame('001/SJ/SIS/XII/2026', $newNote->number);
+        $this->assertSame('Tujuan baru', $newNote->shipment['recipient']);
+        $this->delete($deleteNote)->assertNotFound();
+        $this->get($form)->assertOk()->assertSee('Tujuan baru');
+
+        $this->from(route('invoices.index'))->delete($deleteInvoice)->assertRedirect(route('invoices.index'));
+        $this->assertDatabaseMissing('invoices', ['id' => $invoice->id]);
+        $this->assertDatabaseMissing('invoice_items', ['invoice_id' => $invoice->id]);
+        $this->assertDatabaseMissing('payments', ['invoice_id' => $invoice->id]);
+        $this->assertDatabaseMissing('delivery_notes', ['invoice_id' => $invoice->id]);
+
+        $this->post(route('invoices.store'), [
+            'client_id' => $invoice->client_id, 'project_id' => $invoice->project_id, 'invoice_type' => 'project',
+            'invoice_number' => $invoice->invoice_number, 'invoice_date' => '2026-12-04', 'due_date' => '2026-12-11',
+            'status' => 'unpaid', 'description' => ['Barang pengganti'], 'qty' => [1],
+            'item_type' => ['goods'], 'unit' => ['Unit'], 'price' => [100000],
+        ])->assertRedirect(route('invoices.index'))->assertSessionHasNoErrors();
+
+        $replacement = Invoice::where('invoice_number', $invoice->invoice_number)->sole();
+        $this->post(route('invoices.delivery-note.store', $replacement), [
+            'item_ids' => [$replacement->items()->sole()->id],
+        ] + $delivery)->assertRedirect(route('invoices.delivery-note.show', $replacement));
+        $this->assertSame('001/SJ/SIS/XII/2026', $replacement->deliveryNote()->sole()->number);
+    }
+
+    public function test_deleting_delivery_notes_reuses_only_the_end_of_the_years_number_sequence(): void
+    {
+        $this->actingAs($this->admin);
+        $makeNote = function (string $invoiceNumber, string $date): array {
+            $invoice = $this->client->invoices()->create(['invoice_number' => $invoiceNumber, 'status' => 'unpaid']);
+            $item = $invoice->items()->create([
+                'description' => 'Barang', 'item_type' => 'goods',
+                'qty' => 1, 'unit' => 'Unit', 'price' => 100, 'total' => 100,
+            ]);
+            $this->post(route('invoices.delivery-note.store', $invoice), [
+                'shipped_on' => $date, 'recipient' => 'Sekolah Pengujian',
+                'address' => 'Alamat tujuan', 'item_ids' => [$item->id],
+            ])->assertRedirect(route('invoices.delivery-note.show', $invoice));
+
+            return [$invoice, $invoice->deliveryNote()->sole()];
+        };
+
+        [$firstInvoice, $firstNote] = $makeNote('INV-TEST-1', '2026-12-31');
+        $firstNote->forceFill(['number' => '001/SJ/SIS/12/2026'])->save();
+        [$secondInvoice, $secondNote] = $makeNote('INV-TEST-2', '2026-11-15');
+        [$thirdInvoice, $thirdNote] = $makeNote('INV-TEST-3', '2026-12-05');
+        [, $nextYear] = $makeNote('INV-TEST-2027', '2027-01-05');
+
+        $this->assertSame('002/SJ/SIS/XI/2026', $secondNote->number);
+        $this->assertSame('003/SJ/SIS/XII/2026', $thirdNote->number);
+        $this->assertSame('001/SJ/SIS/I/2027', $nextYear->number);
+
+        $this->delete(route('invoices.delivery-note.destroy', [$thirdInvoice, $secondNote]))->assertNotFound();
+        $this->delete(route('invoices.delivery-note.destroy', [$secondInvoice, $secondNote]))->assertRedirect();
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2026, 'last_number' => 3]);
+        $this->delete(route('invoices.delivery-note.destroy', [$thirdInvoice, $thirdNote]))->assertRedirect();
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2026, 'last_number' => 1]);
+
+        [, $replacement] = $makeNote('INV-TEST-4', '2026-12-10');
+        $this->assertSame('002/SJ/SIS/XII/2026', $replacement->number);
+        $this->assertSame('001/SJ/SIS/12/2026', $firstInvoice->deliveryNote()->sole()->number);
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2027, 'last_number' => 1]);
     }
 
     public function test_offers_receive_one_number_at_publication_and_preserve_exact_archived_documents(): void
