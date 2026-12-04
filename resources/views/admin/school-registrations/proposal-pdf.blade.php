@@ -1,10 +1,16 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><title>{{ $principal ? 'Penawaran Layanan Digital Sekolah' : 'Proposal Layanan Digital Sekolah' }}</title>
 <style>
 @page{margin:12mm 16mm}body{font:9.5pt/1.34 "DejaVu Sans",sans-serif;color:#19263b}
-.letterhead,.prices{width:100%;border-collapse:collapse}.letterhead{border-bottom:2pt solid #24446f;margin-bottom:9pt}
+.letterhead,.prices,.catalog-grid{width:100%;border-collapse:collapse}.letterhead{border-bottom:2pt solid #24446f;margin-bottom:9pt}
 .letterhead td{padding-bottom:6pt}.letterhead img{width:85pt}.letterhead-info{font-size:8pt}.letterhead-name{font-size:15pt;font-weight:bold;color:#24446f}
 h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt;page-break-after:avoid}p{margin:5pt 0}ul{margin:4pt 0 6pt;padding-left:17pt}li{margin:0 0 2pt}
-.prices td,.prices th{border-bottom:1px solid #c8d3df;padding:5pt;text-align:left}.prices th{background:#eaf0f6}.prices tr,.letterhead{page-break-inside:avoid}.prices thead{display:table-header-group}.proposal-contact{page-break-after:avoid}
+.prices td,.prices th,.catalog-grid td,.catalog-grid th{border:0.7pt solid #9aacc1;padding:5pt;text-align:left;vertical-align:top}
+.prices th,.catalog-grid th{background:#eaf0f6}
+.prices tr,.catalog-grid tr,.letterhead{page-break-inside:avoid}
+.prices thead,.catalog-grid thead{display:table-header-group}
+.proposal-contact{page-break-after:avoid}
+.catalog-start{page-break-before:always;margin-top:0;color:#19263b}
+.catalog-grid td:first-child{width:30%}
 .offer-document{font-size:9.25pt;line-height:1.18}
 .offer-document .letterhead{border-bottom:3pt solid #1269b9;margin:0}
 .offer-document .letterhead td{padding:1pt 0 9pt}.offer-document .letterhead img{max-width:120pt;width:95%}
@@ -19,7 +25,6 @@ h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt
 .offer-document .offer-recipient{margin-bottom:12pt}
 .offer-footer{position:fixed;bottom:-8mm;left:0;right:0;font-size:8.5pt;text-align:left}
 .offer-document .prices td,.offer-document .prices th{padding:3pt 5pt;overflow-wrap:break-word}
-.offer-document .prices tr:last-child td{border-bottom-color:#a0b1c1}
 .offer-document h2{color:#19263b;margin:6pt 0 3pt}
 .offer-document .offer-modules{margin-top:12pt}
 .offer-signature{border-collapse:collapse;width:100%;margin-top:9pt;text-align:center;page-break-inside:avoid}
@@ -77,33 +82,19 @@ h1{font-size:16pt;margin:10pt 0}h2{font-size:11pt;color:#24446f;margin:8pt 0 4pt
 </td></tr>
 @endforeach
 </tbody></table>
-@unless($principal)
-<h2>Cakupan layanan</h2>
-@if(array_diff(array_keys($packages), ['portal']))
-    <h2>Ujian CBT</h2>
-    <ul>@foreach($cbtDetails as $item)<li>{{ $item }}</li>@endforeach</ul>
-@endif
-@php($fullPortal = isset($packages['portal']) || isset($packages['lengkap']))
-@if($fullPortal)
-    <h2>Modul Portal Sekolah</h2>
-    <ul>@foreach($modules as $module=>$label)<li><strong>{{ $label }}.</strong> {{ $details[$module] }}</li>@endforeach</ul>
-@endif
-@endunless
 @if(isset($packages['pilihan']))
     <h2 class="offer-modules">Modul untuk paket CBT + Modul Pilihan</h2>
-    @if($principal || $fullPortal)
-        <p>{{ implode(', ', $selectedModules) }}.</p>
-    @else
-        <ul>@foreach($selectedModules as $module=>$label)<li><strong>{{ $label }}.</strong> {{ $details[$module] }}</li>@endforeach</ul>
-    @endif
+    <p>{{ implode(', ', $selectedModules) }}.</p>
     <p>{{ $moduleNotice }}</p>
 @endif
 @if($principal)
 <p>Mohon sampaikan pilihan paket dan periode kepada tim SIS untuk penyusunan dokumen kerja sama dan invoice. Harga yang masih kosong dibahas sebelum kesepakatan.</p>
 @include('admin.school-registrations.offer-signature')
+@include('admin.school-registrations.proposal-catalog')
 @else
 <h2>Pelaksanaan</h2><p>Sekolah memilih paket dan menyampaikan NPSN serta kontak penanggung jawab. Setelah harga, modul, dan masa layanan disepakati, SIS memverifikasi pendaftaran dan mengaktifkan akses. Untuk paket CBT, kepala sekolah menyiapkan akun pengelola ujian melalui portal.</p>
 <h2>Konfirmasi penawaran</h2><p>Mohon sampaikan pilihan paket dan periode kepada tim SIS untuk penyusunan dokumen kerja sama dan invoice. Harga yang masih kosong dibahas sebelum kesepakatan.</p>
+@include('admin.school-registrations.proposal-catalog')
 <p class="proposal-contact"><strong>Kontak penawaran</strong> &nbsp; WhatsApp 0813-8320-5359 &bull; Email sityoyitsolutions@gmail.com</p>
 @include('pdf.signatures', [
     'placeDate' => $placeDate,

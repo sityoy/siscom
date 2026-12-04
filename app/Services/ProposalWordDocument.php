@@ -47,7 +47,7 @@ class ProposalWordDocument
                 'table' => $this->table($node, $images, $logoPath, $offer),
                 'ul' => implode('', array_map(fn ($item) => $this->paragraph($this->text('• ', false).$this->inline($item, $images, $logoPath), indent: true), iterator_to_array($node->getElementsByTagName('li')))),
                 'h1', 'h2' => $this->paragraph($this->text(trim($node->textContent), true, $node->tagName === 'h1' ? 32 : 23),
-                    keepNext: true),
+                    keepNext: true, pageBreakBefore: $class === 'catalog-start'),
                 default => $this->paragraph($this->inline($node, $images, $logoPath),
                     keepNext: $class === 'proposal-contact', alignment: $class === 'offer-date' ? 'right' : null),
             };
@@ -74,6 +74,7 @@ class ProposalWordDocument
             'letterhead' => $offer ? [26, 74] : [27, 73],
             'offer-metadata' => [14, 86],
             'prices' => [57, 43],
+            'catalog-grid' => [30, 70],
             default => str_contains($table->getElementsByTagName('tr')->item(0)->firstElementChild?->getAttribute('style') ?? '', '60%')
                 ? [60, 40] : [40, 20, 40],
         };
@@ -83,7 +84,13 @@ class ProposalWordDocument
         $cellMargins = '<w:tblCellMar><w:top w:w="65" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="65" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>';
         if ($class === 'letterhead' && $offer) {
             $result .= '<w:tblBorders><w:bottom w:val="single" w:sz="24" w:color="1269B9"/></w:tblBorders>';
-        } elseif (in_array($class, ['letterhead', 'prices'], true)) {
+        } elseif (in_array($class, ['prices', 'catalog-grid'], true)) {
+            $result .= '<w:tblBorders>';
+            foreach (['top', 'left', 'bottom', 'right', 'insideH', 'insideV'] as $edge) {
+                $result .= '<w:'.$edge.' w:val="single" w:sz="6" w:color="9AACC1"/>';
+            }
+            $result .= '</w:tblBorders>';
+        } elseif ($class === 'letterhead') {
             $result .= '<w:tblBorders><w:bottom w:val="single" w:sz="8" w:color="A0B1C1"/><w:insideH w:val="single" w:sz="4" w:color="CCD7E1"/></w:tblBorders>';
         }
         $result .= '<w:tblLayout w:type="fixed"/>'.$cellMargins.'</w:tblPr><w:tblGrid>';
@@ -203,9 +210,9 @@ class ProposalWordDocument
         return "<w:r><w:drawing><wp:inline><wp:extent cx=\"$cx\" cy=\"$cy\"/><wp:docPr id=\"$id\" name=\"$name\"/><a:graphic><a:graphicData uri=\"".self::DRAWING_NS."/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"$id\" name=\"$name\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId$id\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"$cx\" cy=\"$cy\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
     }
 
-    private function paragraph(string $runs, bool $keepNext = false, ?string $alignment = null, bool $indent = false): string
+    private function paragraph(string $runs, bool $keepNext = false, ?string $alignment = null, bool $indent = false, bool $pageBreakBefore = false): string
     {
-        return '<w:p><w:pPr>'.($keepNext ? '<w:keepNext/>' : '')
+        return '<w:p><w:pPr>'.($keepNext ? '<w:keepNext/>' : '').($pageBreakBefore ? '<w:pageBreakBefore/>' : '')
             .'<w:spacing w:after="90" w:line="270" w:lineRule="auto"/>'
             .($indent ? '<w:ind w:left="280"/>' : '').($alignment ? '<w:jc w:val="'.$alignment.'"/>' : '').'</w:pPr>'.$runs.'</w:p>';
     }

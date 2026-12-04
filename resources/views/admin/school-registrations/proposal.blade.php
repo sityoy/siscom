@@ -133,18 +133,27 @@
                     <textarea class="form-control" id="cbt-note" name="cbt_note" rows="2" maxlength="500">{{ old('cbt_note') }}</textarea>
                 </fieldset>
 
-                <fieldset id="proposal-modules">
-                    <legend class="h6">Modul untuk paket CBT + Modul Pilihan</legend>
-                    <p class="text-muted mb-2">Pilih 1 sampai 3 modul jika paket CBT + Modul Pilihan dicentang.</p>
-                    @foreach($modules as $key => $label)
-                        <label class="mr-3">
-                            <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', [])))> {{ $label }}
-                        </label>
-                    @endforeach
+                <fieldset id="proposal-modules" class="border rounded p-3" aria-describedby="proposal-modules-help">
+                    <legend class="h6 w-auto px-2">Modul untuk paket CBT + Modul Pilihan</legend>
+                    <p class="text-muted mb-2" id="proposal-modules-help">Pilih minimal 1 dan maksimal 3 modul portal. CBT sudah termasuk dalam paket.</p>
+                    <p class="small font-weight-bold mb-2" id="proposal-modules-count" role="status"></p>
+                    <div class="form-row">
+                        @foreach($modules as $key => $label)
+                            <div class="col-sm-6 col-xl-4 mb-2">
+                                <label class="d-flex align-items-center border rounded px-2 py-2 mb-0">
+                                    <input class="mr-2" type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, (array) old('modules', [])))> {{ $label }}
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                    @if($errors->has('modules') || $errors->has('modules.*'))
+                        <p class="text-danger small mb-2" role="alert">{{ $errors->first('modules') ?: $errors->first('modules.*') }}</p>
+                    @endif
                     <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
                 </fieldset>
             </div>
         </section>
+        <p class="small text-muted">PDF dan Word mencakup tabel harga dan katalog layanan sesuai paket yang ditawarkan.</p>
         <div class="d-flex flex-wrap proposal-actions">
             <button class="btn btn-outline-primary" id="proposal-pdf" type="submit" name="output" value="pdf">Unduh PDF</button>
             <button class="btn btn-outline-primary" id="proposal-word" type="submit" name="output" value="docx">Unduh Word</button>
@@ -163,6 +172,7 @@
             const optionalPackage = document.getElementById('proposal-package-pilihan');
             const moduleGroup = document.getElementById('proposal-modules');
             const modules = [...moduleGroup.querySelectorAll('input[type=checkbox]')];
+            const moduleCount = document.getElementById('proposal-modules-count');
 
             function syncRecipient() {
                 document.getElementById('proposal-recipient-title').textContent =
@@ -172,9 +182,14 @@
 
             function syncModules() {
                 const count = modules.filter(input => input.checked).length;
-                moduleGroup.disabled = !optionalPackage.checked;
-                modules.forEach(input => { input.disabled = count >= 3 && !input.checked; });
-                modules[0].setCustomValidity(optionalPackage.checked && count === 0 ? 'Pilih minimal 1 modul.' : '');
+                const enabled = optionalPackage.checked;
+                moduleGroup.disabled = !enabled;
+                moduleGroup.hidden = !enabled;
+                modules.forEach(input => { input.disabled = enabled && count >= 3 && !input.checked; });
+                moduleCount.textContent = count === 3 ? '3 dari 3 modul dipilih. Hapus satu centang untuk mengganti pilihan.' : `${count} dari 3 modul dipilih.`;
+                const message = count === 0 ? 'Pilih minimal 1 modul.' : (count > 3 ? 'Pilih maksimal 3 modul.' : '');
+                const checkedModule = modules.find(input => input.checked) || modules[0];
+                modules.forEach(input => input.setCustomValidity(enabled && input === checkedModule ? message : ''));
             }
 
             function syncFormat() {

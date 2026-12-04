@@ -642,7 +642,11 @@ class SystemSmokeTest extends TestCase
             $this->assertStringContainsString('Penawaran Layanan Digital Sekolah', $document);
             $this->assertStringContainsString('Pilihan layanan dan harga penawaran', $document);
             $this->assertStringContainsString('0A3E8C', $document);
-            $this->assertStringNotContainsString('w:pageBreakBefore', $document);
+            $this->assertStringContainsString('Katalog Layanan Digital Sekolah', $document);
+            $this->assertStringContainsString('Absensi guru melalui ponsel', $document);
+            $this->assertStringNotContainsString('stok buku', $document);
+            $this->assertStringContainsString('w:pageBreakBefore', $document);
+            $this->assertStringContainsString('<w:insideV w:val="single"', $document);
             $this->assertStringContainsString('w:top="680"', $document);
             $this->assertStringContainsString('Kontak penawaran', $zip->getFromName('word/footer1.xml'));
             $this->assertStringNotContainsString('Nama dari permintaan', $document);
