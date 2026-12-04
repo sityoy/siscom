@@ -57,7 +57,7 @@
                     </summary>
                     <div class="mt-3">
                         @if($current === ['cbt'])
-                            <p class="mb-2"><strong>Paket CBT Sekolah saja</strong> · <a href="https://cbt-sekolah.sityoyitsolutions.com/">Buka CBT Sekolah</a></p>
+                            <p class="mb-2"><strong>Paket CBT Sekolah saja</strong> · <a href="https://cbtsekolah.sityoyitsolutions.com/">Buka CBT Sekolah</a></p>
                         @endif
                         @forelse(array_intersect_key($modules, array_flip($current)) as $label)
                             <span class="badge badge-primary mb-1">{{ $label }}</span>
@@ -149,7 +149,7 @@
                                 <span class="badge badge-primary mb-1">{{ $modules[$key] }}</span>
                             @endforeach
                             @if($school->requested_package === 'cbt')
-                                <p class="small text-muted">Setelah ruang ujian siap, pengguna masuk melalui <a href="https://cbt-sekolah.sityoyitsolutions.com/">CBT Sekolah</a> dengan NPSN atau kode SIS.</p>
+                                <p class="small text-muted">Setelah ruang ujian siap, pengguna masuk melalui <a href="https://cbtsekolah.sityoyitsolutions.com/">CBT Sekolah</a> dengan NPSN atau kode SIS.</p>
                             @endif
                         @else
                             @php($isChoicePackage = $school->requested_package === 'pilihan')
