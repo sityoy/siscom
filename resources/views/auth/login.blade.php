@@ -90,7 +90,7 @@
                     </form>
 
                     @if($forSchoolPortal)
-                        <a href="https://portalsekolah.sityoyitsolutions.com/portal#masuk" class="mt-5 inline-block text-sm font-semibold text-blue-700 hover:text-blue-900">Kembali ke halaman masuk Portal</a>
+                        <a href="https://portal.sityoyitsolutions.com/portal#masuk" class="mt-5 inline-block text-sm font-semibold text-blue-700 hover:text-blue-900">Kembali ke halaman masuk Portal</a>
                     @endif
 
                     <div class="mt-8 border-t border-slate-200 pt-6 text-center text-xs text-slate-500">

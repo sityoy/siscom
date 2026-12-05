@@ -15,7 +15,7 @@ Skrip bash memeriksa akun database aktif SISCOM dan memberikan izin baca direkto
 
 ## Sekolah baru
 
-Sekolah membuka https://portalsekolah.sityoyitsolutions.com/portal#daftar, mengisi NPSN, data sekolah dan akun penanggung jawab, lalu menyimpan kode yang muncul. Sekolah menunggu verifikasi.
+Sekolah membuka https://portal.sityoyitsolutions.com/portal#daftar, mengisi NPSN, data sekolah dan akun penanggung jawab, lalu menyimpan kode yang muncul. Sekolah menunggu verifikasi.
 
 Super Admin membuka **Pendaftaran Sekolah → Menunggu verifikasi**, mencocokkan identitas dan kontak pendaftar dengan sekolah, lalu menetapkan modul dan akhir masa sewa. Pilih klien kontrak jika sudah ada. Untuk pendaftar baru, pilih **Sekolah baru · gunakan akun portal pendaftar**. Setelah dikonfirmasi, sampaikan hasil kepada penanggung jawab. Pendaftar masuk dengan kode sekolah dan akun portal. Pada pendaftaran lama, Super Admin juga dapat melengkapi NPSN saat verifikasi.
 
