@@ -2,7 +2,8 @@
 @section('page-title', 'Pendaftaran Sekolah')
 @section('admin-content')
 <h1 class="h3">Pendaftaran Sekolah</h1>
-<a class="btn btn-outline-primary mb-3" href="{{ route('school-registrations.proposal') }}">Buat proposal paket</a>
+<a class="btn btn-outline-primary mb-3" href="{{ route('school-registrations.proposal') }}">Buat proposal atau penawaran</a>
+<a class="btn btn-outline-secondary mb-3" href="{{ route('school-registrations.offers.index') }}">Daftar surat dan arsip</a>
 @if($unavailable ?? false)
     <div class="alert alert-warning">Daftar belum dapat dibuka. Periksa migrasi SISCOM dan akses baca ke db_portalsiscom.schools.</div>
 @else
@@ -24,6 +25,7 @@
             <fieldset><legend class="h6 mt-3">Untuk sekolah yang belum memiliki kode portal</legend>
                 <label>Nama sekolah <input class="form-control" name="name" value="{{ old('name') }}" maxlength="160"></label>
                 <label>Masa aktif sampai <input class="form-control" name="until_date" type="date" min="{{ now('Asia/Jakarta')->toDateString() }}"></label>
+                <p class="small text-muted mb-1">Pilih 1–3 modul untuk sekolah baru.</p>
                 <div>@foreach($modules as $key => $label)
                     <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}"> {{ $label }}</label>
                 @endforeach</div>
@@ -45,6 +47,7 @@
             @forelse($registered as $entry)
                 @php
                     $current = explode(',', $entry->modules);
+                    $isChoicePackage = $entry->requested_package === 'pilihan';
                     $active = $entry->active && $entry->until_date >= now('Asia/Jakarta')->toDateString();
                 @endphp
                 <details class="border rounded p-3 mb-3">
@@ -54,7 +57,7 @@
                     </summary>
                     <div class="mt-3">
                         @if($current === ['cbt'])
-                            <p class="mb-2"><strong>Paket CBT Sekolah saja</strong> · <a href="https://cbt-sekolah.sityoyitsolutions.com/">Buka CBT Sekolah</a></p>
+                            <p class="mb-2"><strong>Paket CBT Sekolah saja</strong> · <a href="https://cbtsekolah.sityoyitsolutions.com/">Buka CBT Sekolah</a></p>
                         @endif
                         @forelse(array_intersect_key($modules, array_flip($current)) as $label)
                             <span class="badge badge-primary mb-1">{{ $label }}</span>
@@ -78,8 +81,14 @@
                             <input type="hidden" name="current_modules" value="{{ $entry->modules }}">
                             <fieldset class="border rounded p-2 mb-3">
                                 <legend class="h6">Kelola modul sekolah</legend>
+                                <p class="small text-muted mb-1">{{ $isChoicePackage ? 'Pilih 1–3 modul portal. CBT sudah termasuk dalam paket.' : 'Untuk mengubah pilihan, pilih 1–3 modul.' }}</p>
                                 @foreach($modules as $key => $label)
-                                    <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key,$current,true))> {{ $label }}</label>
+                                    @if($isChoicePackage && $key === 'cbt')
+                                        <input type="hidden" name="modules[]" value="cbt">
+                                        <span class="badge badge-secondary mr-3">{{ $label }} termasuk</span>
+                                    @else
+                                        <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key,$current,true))> {{ $label }}</label>
+                                    @endif
                                 @endforeach
                             </fieldset>
                             <fieldset class="border rounded p-2 mb-3">
@@ -133,14 +142,27 @@
                     <label for="u-{{ $school->id }}">Masa aktif portal sampai</label>
                     <input class="form-control mb-3" id="u-{{ $school->id }}" type="date" name="until_date" min="{{ now('Asia/Jakarta')->toDateString() }}" required>
                     <fieldset><legend class="h6">Modul sesuai pesanan</legend>
-                        @if($school->requested_package === 'cbt')
-                            <input type="hidden" name="modules[]" value="cbt">
-                            <p class="mb-1"><strong>CBT Sekolah saja</strong> · Layanan ujian berbasis komputer.</p>
-                            <p class="small text-muted">Setelah ruang ujian siap, pengguna masuk melalui <a href="https://cbt-sekolah.sityoyitsolutions.com/">CBT Sekolah</a> dengan NPSN atau kode SIS.</p>
+                        @php($included = \App\Http\Controllers\Admin\SchoolRegistrationController::INCLUDED_MODULES[$school->requested_package] ?? null)
+                        @if($included !== null)
+                            @foreach($included as $key)
+                                <input type="hidden" name="modules[]" value="{{ $key }}">
+                                <span class="badge badge-primary mb-1">{{ $modules[$key] }}</span>
+                            @endforeach
+                            @if($school->requested_package === 'cbt')
+                                <p class="small text-muted">Setelah ruang ujian siap, pengguna masuk melalui <a href="https://cbtsekolah.sityoyitsolutions.com/">CBT Sekolah</a> dengan NPSN atau kode SIS.</p>
+                            @endif
                         @else
-                        @foreach($modules as $key => $label)
-                            <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked($school->requested_package === 'lengkap' || ($school->requested_package === 'portal' && $key !== 'cbt') || (in_array($school->requested_package,['cbt','pilihan'],true) && $key === 'cbt') || ($school->requested_package === 'pilihan' && in_array($key,explode(',', $school->requested_modules ?? ''),true)))> {{ $label }}</label>
-                        @endforeach
+                            @php($isChoicePackage = $school->requested_package === 'pilihan')
+                            <p class="small text-muted mb-1">{{ $isChoicePackage ? 'Pilih 1–3 modul portal. CBT sudah termasuk dalam paket.' : 'Pilih 1–3 modul.' }}</p>
+                            @if($isChoicePackage)
+                                <input type="hidden" name="modules[]" value="cbt">
+                                <span class="badge badge-secondary mr-3">CBT Sekolah termasuk</span>
+                            @endif
+                            @foreach($modules as $key => $label)
+                                @unless($isChoicePackage && $key === 'cbt')
+                                    <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, explode(',', $school->requested_modules ?? ''), true))> {{ $label }}</label>
+                                @endunless
+                            @endforeach
                         @endif
                     </fieldset>
                     <button class="btn btn-primary mt-2">Konfirmasi dan aktifkan sekolah</button>

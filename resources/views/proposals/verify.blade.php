@@ -16,8 +16,9 @@
 <body>
 <main>
     <header>PT SITYOY IT SOLUTIONS</header>
-    <h1>QR proposal terverifikasi</h1>
+    <h1>{{ $issuedOffer ? ($issuedOffer->archived_at ? 'Surat penawaran diarsipkan' : 'Surat penawaran terverifikasi') : 'QR proposal terverifikasi' }}</h1>
     <dl>
+        @if($issuedOffer)<dt>Nomor surat</dt><dd>{{ $issuedOffer->letter_number }}</dd>@endif
         <dt>Sekolah tujuan</dt><dd>{{ $school }}</dd>
         <dt>Tanggal proposal</dt><dd>{{ \Carbon\Carbon::parse($date)->locale('id')->translatedFormat('d F Y') }}</dd>
         <dt>Referensi</dt><dd>{{ $reference }}</dd>

@@ -1,12 +1,14 @@
 @extends('layouts.admin')
-@section('page-title', 'Proposal Paket Sekolah')
+@section('page-title', 'Proposal dan Penawaran Sekolah')
 @section('admin-content')
     @if($errors->any())
         <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
     @endif
+    <a class="btn btn-outline-secondary mb-3" href="{{ route('school-registrations.offers.index') }}">Daftar surat dan arsip</a>
 
     <form method="post" action="{{ route('school-registrations.proposal.pdf') }}" data-no-submit-lock>
         @csrf
+        <input type="hidden" name="submission_token" value="{{ old('submission_token', $submissionToken) }}">
 
         <section class="card" aria-labelledby="proposal-recipient">
             <div class="card-body">
@@ -15,7 +17,7 @@
                     <label for="proposal-format">Format proposal</label>
                     <select class="form-control" id="proposal-format" name="proposal_format" aria-describedby="proposal-format-help">
                         @foreach($formats as $format => $label)
-                            <option value="{{ $format }}" @selected(old('proposal_format', 'standard') === $format)>{{ $label }}</option>
+                            <option value="{{ $format }}" @selected(old('proposal_format', request('format') === 'penawaran' ? 'principal' : 'standard') === $format)>{{ $label }}</option>
                         @endforeach
                     </select>
                     <small id="proposal-format-help" class="form-text text-muted">
@@ -27,9 +29,9 @@
                     <select class="form-control" id="proposal-client" name="client_id">
                         <option value="">Isi data sekolah secara manual</option>
                         @foreach ($clients as $client)
-                            <option value="{{ $client->id }}" data-school="{{ $client->company }}"
+                            <option value="{{ $client->id }}" data-school="{{ $client->signatureCompanyName() }}"
                                     data-signer="{{ $client->authorized_official_name }}" data-title="{{ $client->authorized_official_title }}"
-                                    @selected((string) old('client_id') === (string) $client->id)>{{ $client->company }}</option>
+                                    @selected((string) old('client_id') === (string) $client->id)>{{ $client->signatureCompanyName() }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -45,10 +47,11 @@
                                value="{{ old('date', today()->toDateString()) }}" required>
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="proposal-manual-number">
                     <label for="proposal-letter-number">Nomor surat <small>(opsional)</small></label>
                     <input class="form-control" id="proposal-letter-number" name="letter_number" maxlength="80" value="{{ old('letter_number') }}">
                 </div>
+                <p class="text-muted d-none" id="proposal-number-note">Nomor surat diberikan otomatis saat penawaran diterbitkan.</p>
                 <div class="border rounded p-3 mb-3">
                     <div class="font-weight-bold">Tujuan penawaran</div>
                     <div>Kepada Yth.</div>
@@ -84,7 +87,7 @@
             <div class="card-body">
                 <h2 class="h5 mb-3" id="proposal-pricing">Paket dan tarif</h2>
                 <div class="form-group">
-                    <label for="proposal-period">Periode harga Portal dan paket gabungan</label>
+                    <label for="proposal-period">Periode biaya Portal dan modul</label>
                     <select class="form-control" id="proposal-period" name="period">
                         @foreach(['bulan', 'semester', 'tahun'] as $period)
                             <option value="{{ $period }}" @selected(old('period') === $period)>Per {{ $period }}</option>
@@ -97,31 +100,34 @@
                         <div class="col-md-8">
                             <label for="proposal-package-{{ $key }}">
                                 <input type="checkbox" id="proposal-package-{{ $key }}" name="packages[]" value="{{ $key }}"
-                                       @checked(in_array($key, old('packages', array_keys($packages))))> {{ $name }}
+                                       @checked(in_array($key, (array) old('packages', array_diff(array_keys($packages), ['website'])), true))> {{ $name }}
                             </label>
                             <p class="text-muted mb-2">{{ $description }}</p>
+                            @if(in_array($key, \App\Support\SchoolOfferPricing::WITH_CBT, true))
+                                <p class="small font-weight-bold mb-2" data-cbt-total="{{ $key }}" aria-live="polite"></p>
+                            @endif
                         </div>
-                        <div class="form-group col-md-4 mb-2">
-                            <label for="proposal-price-{{ $key }}">Tarif {{ $name }} (Rp)</label>
-                            <input class="form-control" id="proposal-price-{{ $key }}" name="prices[{{ $key }}]" value="{{ old('prices.'.$key) }}"
-                                   type="number" min="0" max="9999999999999">
-                        </div>
+                        @if($key !== 'cbt')
+                            <div class="form-group col-md-4 mb-2">
+                                <label for="proposal-price-{{ $key }}">{{ \App\Support\SchoolOfferPricing::SERVICE_LABELS[$key] }} (Rp)</label>
+                                <input class="form-control" id="proposal-price-{{ $key }}" name="prices[{{ $key }}]" value="{{ old('prices.'.$key) }}"
+                                       type="number" min="0" max="9999999999999">
+                            </div>
+                        @endif
                     </div>
                 @endforeach
 
-                <fieldset class="border rounded p-3 my-3">
-                    <legend class="h6 w-auto px-2">Dasar tarif CBT Sekolah saja</legend>
+                <fieldset class="border rounded p-3 my-3" id="proposal-cbt-rates">
+                    <legend class="h6 w-auto px-2">Tarif CBT untuk semua paket yang mencakup CBT</legend>
+                    <p class="small text-muted">Total paket dihitung dari tarif CBT × jumlah siswa, ditambah biaya modul pilihan atau Portal Sekolah sesuai paket.</p>
                     <div class="form-row">
                         <div class="form-group col-md-6">
-                            <label for="cbt-basis">Metode tarif</label>
-                            <select class="form-control" id="cbt-basis" name="cbt_basis">
-                                @foreach($cbtBases as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('cbt_basis', 'kesepakatan') === $key)>{{ $label }}</option>
-                                @endforeach
-                            </select>
+                            <label for="cbt-rate">Tarif CBT per siswa (Rp)</label>
+                            <input class="form-control" id="cbt-rate" name="cbt_rate" type="number" min="0"
+                                max="9999999999999" value="{{ old('cbt_rate', old('prices.cbt')) }}">
                         </div>
                         <div class="form-group col-md-6">
-                            <label for="cbt-units">Jumlah siswa atau ujian <small>(opsional)</small></label>
+                            <label for="cbt-units">Jumlah siswa</label>
                             <input class="form-control" id="cbt-units" name="cbt_units" value="{{ old('cbt_units') }}"
                                    type="number" min="1" max="100000">
                         </div>
@@ -130,22 +136,43 @@
                     <textarea class="form-control" id="cbt-note" name="cbt_note" rows="2" maxlength="500">{{ old('cbt_note') }}</textarea>
                 </fieldset>
 
-                <fieldset id="proposal-modules">
-                    <legend class="h6">Modul untuk paket CBT + Modul Pilihan</legend>
-                    <p class="text-muted mb-2">Pilih 1 sampai 3 modul jika paket CBT + Modul Pilihan dicentang.</p>
-                    @foreach($modules as $key => $label)
-                        <label class="mr-3">
-                            <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', [])))> {{ $label }}
+                <fieldset id="proposal-modules" class="border rounded p-3" aria-describedby="proposal-modules-help">
+                    <legend class="h6 w-auto px-2">Modul untuk paket CBT + Modul Pilihan</legend>
+                    <p class="text-muted mb-2" id="proposal-modules-help">Pilih minimal 1 dan maksimal 3 modul portal. CBT sudah termasuk dalam paket.</p>
+                    <p class="small font-weight-bold mb-2" id="proposal-modules-count" role="status"></p>
+                    <div class="form-row">
+                        @foreach($modules as $key => $label)
+                            <div class="col-sm-6 col-xl-4 mb-2">
+                                <label class="d-flex align-items-center border rounded px-2 py-2 mb-0">
+                                    <input class="mr-2" type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, (array) old('modules', [])))> {{ $label }}
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                    @if($errors->has('modules') || $errors->has('modules.*'))
+                        <p class="text-danger small mb-2" role="alert">{{ $errors->first('modules') ?: $errors->first('modules.*') }}</p>
+                    @endif
+                    <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
+                </fieldset>
+
+                <fieldset id="proposal-website-features" class="border rounded p-3 mt-3">
+                    <legend class="h6 w-auto px-2">Cakupan Website Sekolah</legend>
+                    <p class="small text-muted">Pilih halaman dan fitur yang akan dikerjakan untuk sekolah. Biaya pembuatan ditawarkan sekali bayar.</p>
+                    @foreach($websiteFeatures as $code => $feature)
+                        <label class="d-block mb-2">
+                            <input type="checkbox" name="website_features[]" value="{{ $code }}"
+                                   @checked(in_array($code, (array) old('website_features', []), true))> {{ $feature }}
                         </label>
                     @endforeach
-                    <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
                 </fieldset>
             </div>
         </section>
+        <p class="small text-muted">PDF dan Word mencakup tabel harga dan katalog layanan sesuai paket yang ditawarkan.</p>
         <div class="d-flex flex-wrap proposal-actions">
-            <button class="btn btn-primary" type="submit" name="output" value="pdf">Unduh PDF</button>
-            <button class="btn btn-outline-primary" type="submit" name="output" value="docx">Unduh Word</button>
-            <button class="btn btn-outline-secondary" type="submit" name="output" value="print" formtarget="_blank">Buka untuk Cetak</button>
+            <button class="btn btn-outline-primary" id="proposal-pdf" type="submit" name="output" value="pdf">Unduh PDF</button>
+            <button class="btn btn-outline-primary" id="proposal-word" type="submit" name="output" value="docx">Unduh Word</button>
+            <button class="btn btn-outline-secondary" id="proposal-print" type="submit" name="output" value="print" formtarget="_blank">Buka untuk cetak</button>
+            <button class="btn btn-primary d-none" id="offer-finalize" type="submit" name="output" value="finalize">Terbitkan surat</button>
         </div>
     </form>
     <script>
@@ -159,6 +186,32 @@
             const optionalPackage = document.getElementById('proposal-package-pilihan');
             const moduleGroup = document.getElementById('proposal-modules');
             const modules = [...moduleGroup.querySelectorAll('input[type=checkbox]')];
+            const moduleCount = document.getElementById('proposal-modules-count');
+            const cbtFields = document.getElementById('proposal-cbt-rates');
+            const websiteFields = document.getElementById('proposal-website-features');
+            const websitePackage = document.getElementById('proposal-package-website');
+            const websiteChoices = [...websiteFields.querySelectorAll('input')];
+            const currency = new Intl.NumberFormat('id-ID', {style: 'currency', currency: 'IDR', maximumFractionDigits: 0});
+            const number = field => /^\d+$/.test(field.value) ? BigInt(field.value) : null;
+
+            function syncPricing() {
+                const rate = number(document.getElementById('cbt-rate'));
+                const students = number(document.getElementById('cbt-units'));
+                const subtotal = rate === null || students === null ? null : rate * students;
+                let hasCbt = false;
+                document.querySelectorAll('[data-cbt-total]').forEach(output => {
+                    const key = output.dataset.cbtTotal;
+                    const enabled = document.getElementById('proposal-package-' + key).checked;
+                    hasCbt ||= enabled;
+                    const fee = key === 'cbt' ? 0n : number(document.getElementById('proposal-price-' + key));
+                    output.textContent = enabled && subtotal !== null && fee !== null ? 'Total ' + currency.format(subtotal + fee) : '';
+                });
+                cbtFields.hidden = cbtFields.disabled = !hasCbt;
+
+                websiteFields.hidden = websiteFields.disabled = !websitePackage.checked;
+                websiteChoices[0].setCustomValidity(websitePackage.checked && !websiteChoices.some(input => input.checked)
+                    ? 'Pilih minimal satu fitur Website Sekolah.' : '');
+            }
 
             function syncRecipient() {
                 document.getElementById('proposal-recipient-title').textContent =
@@ -168,9 +221,14 @@
 
             function syncModules() {
                 const count = modules.filter(input => input.checked).length;
-                moduleGroup.disabled = !optionalPackage.checked;
-                modules.forEach(input => { input.disabled = count >= 3 && !input.checked; });
-                modules[0].setCustomValidity(optionalPackage.checked && count === 0 ? 'Pilih minimal 1 modul.' : '');
+                const enabled = optionalPackage.checked;
+                moduleGroup.disabled = !enabled;
+                moduleGroup.hidden = !enabled;
+                modules.forEach(input => { input.disabled = enabled && count >= 3 && !input.checked; });
+                moduleCount.textContent = count === 3 ? '3 dari 3 modul dipilih. Hapus satu centang untuk mengganti pilihan.' : `${count} dari 3 modul dipilih.`;
+                const message = count === 0 ? 'Pilih minimal 1 modul.' : (count > 3 ? 'Pilih maksimal 3 modul.' : '');
+                const checkedModule = modules.find(input => input.checked) || modules[0];
+                modules.forEach(input => input.setCustomValidity(enabled && input === checkedModule ? message : ''));
             }
 
             function syncFormat() {
@@ -178,6 +236,14 @@
                 schoolSignature.classList.toggle('d-none', !needsSchoolSignature);
                 schoolSignature.querySelectorAll('input').forEach(input => { input.disabled = !needsSchoolSignature; });
                 title.required = needsSchoolSignature;
+                document.getElementById('proposal-manual-number').classList.toggle('d-none', !needsSchoolSignature);
+                document.getElementById('proposal-letter-number').disabled = !needsSchoolSignature;
+                document.getElementById('proposal-number-note').classList.toggle('d-none', needsSchoolSignature);
+                document.getElementById('offer-finalize').classList.toggle('d-none', needsSchoolSignature);
+                document.getElementById('offer-finalize').disabled = needsSchoolSignature;
+                document.getElementById('proposal-pdf').textContent = needsSchoolSignature ? 'Unduh PDF' : 'Unduh draf PDF';
+                document.getElementById('proposal-word').textContent = needsSchoolSignature ? 'Unduh Word' : 'Unduh draf Word';
+                document.getElementById('proposal-print').textContent = needsSchoolSignature ? 'Buka untuk cetak' : 'Pratinjau draf';
                 syncRecipient();
             }
 
@@ -195,9 +261,11 @@
             format.addEventListener('change', syncFormat);
             optionalPackage.addEventListener('change', syncModules);
             moduleGroup.addEventListener('change', syncModules);
+            optionalPackage.form.addEventListener('input', syncPricing);
             school.readOnly = client.value !== '';
             syncFormat();
             syncModules();
+            syncPricing();
         })();
     </script>
 @endsection

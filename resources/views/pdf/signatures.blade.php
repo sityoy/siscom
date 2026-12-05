@@ -3,13 +3,15 @@
     $issuerSigned = !empty($issuerArtwork);
 @endphp
 <table style="margin-top:18pt;width:100%;table-layout:fixed;border-collapse:collapse;page-break-inside:avoid;color:#19263b;text-align:center;font-size:9pt;line-height:1.5">
+    @if($placeDate)
     <tr>
         @unless($recipient)<td style="width:60%"></td>@endunless
         <td style="width:40%;padding:0 5pt 2pt">{{ $placeDate }}</td>
         @if($recipient)<td style="width:20%"></td><td style="width:40%"></td>@endif
     </tr>
+    @endif
     <tr>
-        @unless($recipient)<td></td>@endunless
+        @unless($recipient)<td style="width:60%"></td>@endunless
         @foreach($parties as $party)
             @unless($loop->first)<td></td>@endunless
             <td style="vertical-align:top;padding:1pt 5pt 0;overflow-wrap:break-word">

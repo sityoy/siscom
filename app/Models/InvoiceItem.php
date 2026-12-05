@@ -8,6 +8,7 @@ class InvoiceItem extends Model
 {
     public const TYPES = [
         'goods' => 'Barang',
+        'delivery' => 'Pengiriman',
         'service' => 'Jasa',
         'rental' => 'Sewa',
         'license' => 'Lisensi/Software',
@@ -46,6 +47,11 @@ class InvoiceItem extends Model
         'end_date',
 
     ];
+
+    public function isShippable(): bool
+    {
+        return $this->qty > 0 && in_array($this->item_type, ['goods', 'delivery', 'rental', 'other'], true);
+    }
 
     public function invoice()
     {

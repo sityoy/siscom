@@ -539,15 +539,33 @@ class SystemSmokeTest extends TestCase
         $school->insert(['id'=>1,'name'=>'Sekolah Uji','code'=>'sis-uji','npsn'=>'12345678',
             'active'=>false,'modules'=>'','requested_package'=>'pilihan','requested_modules'=>'keuangan']);
         $this->actingAs($this->admin)->get(route('school-registrations.index'))->assertOk()->assertSeeText('CBT + modul pilihan');
-        $this->post(route('school-registrations.approve', 1), [
-            'npsn'=>'12345678','until_date'=>today()->addMonth()->toDateString(),'modules'=>['cbt','keuangan'],
-        ])->assertSessionHasNoErrors();
+        $approve = route('school-registrations.approve', 1);
+        $approval = ['npsn' => '12345678', 'until_date' => today()->addMonth()->toDateString()];
+        $this->post($approve, $approval + ['modules' => ['cbt']])->assertSessionHasErrors('modules');
+        $this->post($approve, $approval + ['modules' => ['cbt', 'absensi', 'guru', 'keuangan', 'sarpras']])
+            ->assertSessionHasErrors('modules');
+        $this->assertFalse((bool) $school->value('active'));
+        $this->post($approve, $approval + ['modules' => ['cbt', 'keuangan']])->assertSessionHasNoErrors();
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345678','modules'=>['guru','cbt']])
             ->assertSessionHasNoErrors();
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345679','modules'=>['sarpras']])
             ->assertSessionHasErrors('code');
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
+
+        $services = route('school-registrations.services', 1);
+        $this->patch($services, ['modules' => ['cbt']])->assertSessionHasErrors('modules');
+        $this->patch($services, ['modules' => ['cbt', 'keuangan', 'guru', 'sarpras']])->assertSessionHasNoErrors();
+        $this->post(route('school-registrations.modules'), ['code' => 'sis-uji', 'npsn' => '12345678', 'modules' => ['absensi']])
+            ->assertSessionHasErrors('modules');
+        $this->assertSame('cbt,keuangan,guru,sarpras', $school->value('modules'));
+
+        $school->insert(['id' => 2, 'name' => 'Sekolah Paket Lengkap', 'code' => 'sis-lengkap', 'npsn' => '87654321',
+            'active' => false, 'modules' => '', 'requested_package' => 'lengkap', 'requested_modules' => null]);
+        $included = array_keys(\App\Http\Controllers\Admin\SchoolRegistrationController::MODULES);
+        $this->post(route('school-registrations.approve', 2), ['npsn' => '87654321', 'modules' => $included, 'until_date' => $approval['until_date']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(implode(',', $included), $school->where('id', 2)->value('modules'));
     }
 
     public function test_completed_project_clears_deadline_in_admin_and_client_views(): void
@@ -619,7 +637,18 @@ class SystemSmokeTest extends TestCase
             $document = $zip->getFromName('word/document.xml');
             $this->assertNotFalse(simplexml_load_string($document));
             $this->assertStringContainsString('SMK Uji &amp; Teknologi', $document);
-            $this->assertStringContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringContainsString('DRAF', $document);
+            $this->assertStringNotContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringContainsString('Penawaran Layanan Digital Sekolah', $document);
+            $this->assertStringContainsString('Pilihan layanan dan harga penawaran', $document);
+            $this->assertStringContainsString('0A3E8C', $document);
+            $this->assertStringContainsString('Katalog Layanan Digital Sekolah', $document);
+            $this->assertStringContainsString('Absensi guru melalui ponsel', $document);
+            $this->assertStringNotContainsString('stok buku', $document);
+            $this->assertStringContainsString('w:pageBreakBefore', $document);
+            $this->assertStringContainsString('<w:insideV w:val="single"', $document);
+            $this->assertStringContainsString('w:top="680"', $document);
+            $this->assertStringContainsString('Kontak penawaran', $zip->getFromName('word/footer1.xml'));
             $this->assertStringNotContainsString('Nama dari permintaan', $document);
             $this->assertNotFalse($zip->getFromName('word/media/image1.png'));
             $zip->close();
@@ -649,8 +678,10 @@ class SystemSmokeTest extends TestCase
 
         $principal = $data + ['proposal_format' => 'principal'];
         $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertSessionHasErrors('company_signature_mode');
-        $this->post($endpoint, $principal + ['company_signature_mode' => 'qr', 'title' => 'Jabatan Rahasia', 'signer' => 'Nama Rahasia'])
-            ->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $token = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'qr', 'title' => 'Jabatan Rahasia', 'signer' => 'Nama Rahasia',
+            'output' => 'finalize', 'submission_token' => $token])
+            ->assertRedirect(route('school-registrations.offers.index'));
         $this->assertArrayNotHasKey('title', $document['data']);
         $this->assertArrayNotHasKey('signer', $document['data']);
         $this->assertTrue($document['principal']);
@@ -666,16 +697,296 @@ class SystemSmokeTest extends TestCase
             'signature' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('tanda-tangan.png')->getContent()),
             'stamp' => 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('stempel.png')->getContent()),
         ]));
-        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork'])->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->post($endpoint, $principal + ['company_signature_mode' => 'artwork',
+            'output' => 'finalize', 'submission_token' => (string) \Illuminate\Support\Str::uuid()])
+            ->assertRedirect(route('school-registrations.offers.index'));
         $this->assertArrayHasKey('signature', $document['approvalImages']);
         $this->assertArrayHasKey('stamp', $document['approvalImages']);
         $this->assertNotNull($document['verification']);
 
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026');
+            ->assertSee($data['school'])->assertSee($reference)->assertSee('01 Desember 2026')
+            ->assertSee('001/SPW/SIS/XII/2026');
         $this->get(str_replace('2026-12-01', '2026-12-02', $url))->assertForbidden();
         $this->get(route('school-proposal.verify'))->assertForbidden();
+
+        $offer = \App\Models\SchoolOffer::where('submission_token', $token)->firstOrFail();
+        $this->actingAs($this->admin)->patch(route('school-registrations.offers.archive', $offer));
+        $this->get($url)->assertOk()->assertSee('Surat penawaran diarsipkan');
+    }
+
+    public function test_school_offer_acceptance_records_final_modules_and_terms(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 4));
+        $offerRoute = route('school-registrations.proposal.pdf');
+        $this->actingAs($this->admin)->post($offerRoute, [
+            'client_id' => $this->client->id, 'date' => '2026-12-01',
+            'period' => 'bulan', 'packages' => ['pilihan'], 'modules' => ['absensi'],
+            'proposal_format' => 'principal', 'output' => 'finalize',
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertRedirect(route('school-registrations.offers.index'));
+
+        $offer = \App\Models\SchoolOffer::sole();
+        $this->assertSame($this->client->id, (int) $offer->client_id);
+        $this->assertSame(['absensi'], $offer->proposal_details['modules']);
+        $form = route('school-registrations.offers.acceptance', $offer);
+        $store = route('school-registrations.offers.acceptance.store', $offer);
+        $this->get($form)->assertOk()->assertSee('Pilih minimal 1 dan maksimal 3 modul');
+        $terms = [
+            'package' => 'pilihan', 'accepted_on' => '2026-12-04', 'basis' => 'bulan',
+            'amount' => 1750000, 'cbt_rate' => 10000, 'units' => 200,
+        ];
+        $this->post($store, $terms)->assertSessionHasErrors('modules');
+        $this->post($store, $terms + ['modules' => ['absensi', 'guru', 'keuangan', 'sarpras']])->assertSessionHasErrors('modules');
+        $this->post($store, ['package' => 'lengkap'] + $terms)->assertSessionHasErrors('package');
+        $this->post($store, $terms + ['modules' => ['guru', 'sarpras']])->assertRedirect($form);
+        $this->assertSame(['cbt', 'guru', 'sarpras'], $offer->fresh()->acceptance['modules']);
+        $this->assertSame(2000000, $offer->fresh()->acceptance['cbt_subtotal']);
+        $this->assertSame(3750000, $offer->fresh()->acceptance['total']);
+        $this->get($form)->assertOk()->assertSee('Rp 1.750.000')->assertSee('Rp 3.750.000')->assertSee('Sarana dan prasarana');
+        $this->post($store, ['amount' => 1000] + $terms + ['modules' => ['guru']])->assertRedirect($form);
+        $this->assertSame(1750000, $offer->fresh()->acceptance['amount']);
+        $this->actingAs($this->clientUser)->get($form)->assertForbidden();
+    }
+
+    public function test_offer_quotes_cbt_per_student_and_records_the_selected_website_scope(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 4));
+        $endpoint = route('school-registrations.proposal.pdf');
+        $data = [
+            'school' => 'SMK Contoh', 'date' => '2026-12-04', 'period' => 'semester',
+            'packages' => ['cbt', 'pilihan', 'lengkap', 'website'], 'modules' => ['guru'],
+            'cbt_rate' => 15000, 'cbt_units' => 200,
+            'prices' => ['pilihan' => 500000, 'lengkap' => 750000, 'website' => 1000000],
+            'proposal_format' => 'principal', 'output' => 'finalize',
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+        ];
+
+        $this->actingAs($this->admin)->post($endpoint, $data)->assertSessionHasErrors('website_features');
+        $this->post($endpoint, $data + ['website_features' => ['profil', 'galeri']])
+            ->assertRedirect(route('school-registrations.offers.index'));
+
+        $offer = \App\Models\SchoolOffer::sole();
+        $this->assertSame(['profil', 'galeri'], $offer->proposal_details['website_features']);
+        $this->assertSame(15000, $offer->proposal_details['cbt_rate']);
+        $this->assertSame(200, $offer->proposal_details['cbt_units']);
+
+        $path = tempnam(sys_get_temp_dir(), 'sis-cbt-offer-');
+        try {
+            file_put_contents($path, base64_decode($offer->docx_content, true));
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($path));
+            $xml = $zip->getFromName('word/document.xml');
+            $this->assertStringContainsString('200 siswa × Rp 15.000 = Rp 3.000.000', $xml);
+            $this->assertStringContainsString('Total Rp 3.500.000', $xml);
+            $this->assertStringContainsString('Total Rp 3.750.000', $xml);
+            $this->assertStringContainsString('Rp 1.000.000', $xml);
+            $this->assertStringContainsString('Galeri kegiatan', $xml);
+            $this->assertStringNotContainsString('Berita dan pengumuman', $xml);
+            $zip->close();
+        } finally {
+            unlink($path);
+        }
+
+        $form = route('school-registrations.offers.acceptance', $offer);
+        $store = route('school-registrations.offers.acceptance.store', $offer);
+        $terms = [
+            'package' => 'pilihan', 'accepted_on' => '2026-12-04', 'basis' => 'semester',
+            'amount' => 500000, 'modules' => ['guru'], 'include_website' => '1', 'website_fee' => 1000000,
+        ];
+        $this->post($store, $terms)->assertSessionHasErrors(['cbt_rate', 'units', 'website_features']);
+
+        $terms += ['cbt_rate' => 15000, 'units' => 200];
+        $this->post($store, $terms + ['website_features' => ['berita']])->assertSessionHasErrors('website_features.0');
+        $this->post($store, $terms + ['website_features' => ['galeri']])->assertRedirect($form);
+        $this->assertSame(4500000, $offer->fresh()->acceptance['total']);
+        $this->assertSame(['galeri'], $offer->fresh()->acceptance['website_features']);
+        $this->get($form)->assertOk()->assertSee('Rp 4.500.000')->assertSee('Galeri kegiatan');
+
+        $websiteOffer = $offer->replicate(['accepted_on', 'accepted_by', 'acceptance']);
+        $websiteOffer->submission_token = (string) \Illuminate\Support\Str::uuid();
+        $websiteOffer->letter_number = '002/SPW/SIS/XII/2026';
+        $websiteOffer->proposal_details = ['packages' => ['website'], 'website_features' => ['profil']];
+        $websiteOffer->save();
+        $this->post(route('school-registrations.offers.acceptance.store', $websiteOffer), [
+            'package' => 'website', 'accepted_on' => '2026-12-04',
+            'website_fee' => 850000, 'website_features' => ['profil'],
+        ])->assertRedirect(route('school-registrations.offers.acceptance', $websiteOffer));
+        $this->assertSame(850000, $websiteOffer->fresh()->acceptance['total']);
+        $this->assertSame([], $websiteOffer->fresh()->acceptance['modules']);
+    }
+
+    public function test_delivery_note_uses_shippable_invoice_items_and_a_stable_number(): void
+    {
+        $item = $this->invoice->items()->create([
+            'description' => 'Switch jaringan', 'item_type' => 'goods', 'specification' => '24 port',
+            'qty' => 2, 'unit' => 'Unit', 'price' => 50, 'total' => 100,
+        ]);
+        $service = $this->invoice->items()->create([
+            'description' => 'Instalasi', 'item_type' => 'service',
+            'qty' => 1, 'unit' => 'Paket', 'price' => 50, 'total' => 50,
+        ]);
+        $form = route('invoices.delivery-note.show', $this->invoice);
+        $store = route('invoices.delivery-note.store', $this->invoice);
+        $pdf = route('invoices.delivery-note.pdf', $this->invoice);
+        $clientPdf = route('client.invoices.delivery-note.pdf', $this->invoice);
+        $delivery = [
+            'shipped_on' => '2026-12-04', 'recipient' => 'Sekolah Pengujian', 'address' => 'Alamat tujuan',
+        ];
+
+        $this->actingAs($this->admin)->get($form)->assertOk()->assertSee('Switch jaringan')->assertDontSee('Instalasi');
+        $this->post($store, $delivery + ['item_ids' => [$service->id]])->assertSessionHasErrors('item_ids');
+        $this->assertDatabaseCount('delivery_note_sequences', 0);
+        $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertRedirect($form);
+        $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertRedirect($form);
+        $this->assertDatabaseCount('delivery_notes', 1);
+        $this->get($form)->assertOk()->assertSee('001/SJ/SIS/XII/2026');
+        $bytes = $this->get($pdf)->assertOk()->assertDownload('Surat-Jalan-001-SJ-SIS-XII-2026.pdf')->getContent();
+        $this->assertStringStartsWith('%PDF-', $bytes);
+
+        $item->update(['description' => 'Barang diganti pada invoice']);
+        $this->assertSame($bytes, $this->get($pdf)->getContent());
+
+        $this->actingAs($this->clientUser)->get(route('client.invoices'))->assertOk()->assertSee('Unduh Surat Jalan');
+        $this->assertSame($bytes, $this->get($clientPdf)->assertOk()->getContent());
+        $other = User::factory()->create();
+        $other->assignRole('client');
+        $this->actingAs($other)->get($clientPdf)->assertForbidden();
+        $this->post($store, $delivery + ['item_ids' => [$item->id]])->assertForbidden();
+    }
+
+    public function test_delivery_note_and_invoice_can_be_permanently_deleted_and_created_again(): void
+    {
+        $invoice = $this->invoice;
+        $item = $invoice->items()->create([
+            'description' => 'Switch jaringan', 'item_type' => 'goods',
+            'qty' => 1, 'unit' => 'Unit', 'price' => 100000, 'total' => 100000,
+        ]);
+        $form = route('invoices.delivery-note.show', $invoice);
+        $store = route('invoices.delivery-note.store', $invoice);
+        $delivery = [
+            'shipped_on' => '2026-12-04', 'recipient' => 'Sekolah Pengujian',
+            'address' => 'Alamat tujuan', 'item_ids' => [$item->id],
+        ];
+
+        $this->actingAs($this->admin)->post($store, $delivery)->assertRedirect($form);
+        $this->get(route('invoices.index'))->assertOk()->assertSee('Hapus Invoice dan Surat Jalan');
+        $this->get($form)->assertOk()->assertSee('Hapus Surat Jalan');
+
+        $note = $invoice->deliveryNote()->sole();
+        $deleteNote = route('invoices.delivery-note.destroy', [$invoice, $note]);
+        $deleteInvoice = route('invoices.destroy', $invoice);
+        $this->actingAs($this->clientUser)->delete($deleteNote)->assertForbidden();
+        $this->delete($deleteInvoice)->assertForbidden();
+        $this->actingAs($this->admin)->delete($deleteNote)->assertRedirect($form);
+        $this->assertDatabaseMissing('delivery_notes', ['id' => $note->id]);
+        $this->assertDatabaseHas('invoice_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('payments', ['id' => $this->payment->id]);
+        $this->get(route('invoices.delivery-note.pdf', $invoice))->assertNotFound();
+        $this->get($form)->assertOk()->assertSee('Terbitkan Surat Jalan');
+
+        $this->post($store, ['recipient' => 'Tujuan baru'] + $delivery)->assertRedirect($form);
+        $newNote = $invoice->deliveryNote()->sole();
+        $this->assertSame('001/SJ/SIS/XII/2026', $newNote->number);
+        $this->assertSame('Tujuan baru', $newNote->shipment['recipient']);
+        $this->delete($deleteNote)->assertNotFound();
+        $this->get($form)->assertOk()->assertSee('Tujuan baru');
+
+        $this->from(route('invoices.index'))->delete($deleteInvoice)->assertRedirect(route('invoices.index'));
+        $this->assertDatabaseMissing('invoices', ['id' => $invoice->id]);
+        $this->assertDatabaseMissing('invoice_items', ['invoice_id' => $invoice->id]);
+        $this->assertDatabaseMissing('payments', ['invoice_id' => $invoice->id]);
+        $this->assertDatabaseMissing('delivery_notes', ['invoice_id' => $invoice->id]);
+
+        $this->post(route('invoices.store'), [
+            'client_id' => $invoice->client_id, 'project_id' => $invoice->project_id, 'invoice_type' => 'project',
+            'invoice_number' => $invoice->invoice_number, 'invoice_date' => '2026-12-04', 'due_date' => '2026-12-11',
+            'status' => 'unpaid', 'description' => ['Barang pengganti'], 'qty' => [1],
+            'item_type' => ['goods'], 'unit' => ['Unit'], 'price' => [100000],
+        ])->assertRedirect(route('invoices.index'))->assertSessionHasNoErrors();
+
+        $replacement = Invoice::where('invoice_number', $invoice->invoice_number)->sole();
+        $this->post(route('invoices.delivery-note.store', $replacement), [
+            'item_ids' => [$replacement->items()->sole()->id],
+        ] + $delivery)->assertRedirect(route('invoices.delivery-note.show', $replacement));
+        $this->assertSame('001/SJ/SIS/XII/2026', $replacement->deliveryNote()->sole()->number);
+    }
+
+    public function test_deleting_delivery_notes_reuses_only_the_end_of_the_years_number_sequence(): void
+    {
+        $this->actingAs($this->admin);
+        $makeNote = function (string $invoiceNumber, string $date): array {
+            $invoice = $this->client->invoices()->create(['invoice_number' => $invoiceNumber, 'status' => 'unpaid']);
+            $item = $invoice->items()->create([
+                'description' => 'Barang', 'item_type' => 'goods',
+                'qty' => 1, 'unit' => 'Unit', 'price' => 100, 'total' => 100,
+            ]);
+            $this->post(route('invoices.delivery-note.store', $invoice), [
+                'shipped_on' => $date, 'recipient' => 'Sekolah Pengujian',
+                'address' => 'Alamat tujuan', 'item_ids' => [$item->id],
+            ])->assertRedirect(route('invoices.delivery-note.show', $invoice));
+
+            return [$invoice, $invoice->deliveryNote()->sole()];
+        };
+
+        [$firstInvoice, $firstNote] = $makeNote('INV-TEST-1', '2026-12-31');
+        $firstNote->forceFill(['number' => '001/SJ/SIS/12/2026'])->save();
+        [$secondInvoice, $secondNote] = $makeNote('INV-TEST-2', '2026-11-15');
+        [$thirdInvoice, $thirdNote] = $makeNote('INV-TEST-3', '2026-12-05');
+        [, $nextYear] = $makeNote('INV-TEST-2027', '2027-01-05');
+
+        $this->assertSame('002/SJ/SIS/XI/2026', $secondNote->number);
+        $this->assertSame('003/SJ/SIS/XII/2026', $thirdNote->number);
+        $this->assertSame('001/SJ/SIS/I/2027', $nextYear->number);
+
+        $this->delete(route('invoices.delivery-note.destroy', [$thirdInvoice, $secondNote]))->assertNotFound();
+        $this->delete(route('invoices.delivery-note.destroy', [$secondInvoice, $secondNote]))->assertRedirect();
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2026, 'last_number' => 3]);
+        $this->delete(route('invoices.delivery-note.destroy', [$thirdInvoice, $thirdNote]))->assertRedirect();
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2026, 'last_number' => 1]);
+
+        [, $replacement] = $makeNote('INV-TEST-4', '2026-12-10');
+        $this->assertSame('002/SJ/SIS/XII/2026', $replacement->number);
+        $this->assertSame('001/SJ/SIS/12/2026', $firstInvoice->deliveryNote()->sole()->number);
+        $this->assertDatabaseHas('delivery_note_sequences', ['year' => 2027, 'last_number' => 1]);
+    }
+
+    public function test_offers_receive_one_number_at_publication_and_preserve_exact_archived_documents(): void
+    {
+        $endpoint = route('school-registrations.proposal.pdf');
+        $index = route('school-registrations.offers.index');
+        $archive = route('school-registrations.offers.index', ['arsip' => 1]);
+        $data = ['school' => 'SMK Arsip Uji', 'date' => '2026-12-01', 'period' => 'bulan',
+            'packages' => ['portal'], 'proposal_format' => 'principal'];
+
+        $this->actingAs($this->admin)->post($endpoint, $data + ['output' => 'print'])->assertOk();
+        $this->assertDatabaseCount('school_offers', 0);
+        $issue = $data + ['output' => 'finalize', 'submission_token' => (string) \Illuminate\Support\Str::uuid()];
+        $this->post($endpoint, $issue)->assertRedirect($index);
+        $this->post($endpoint, $issue)->assertRedirect($index);
+        $this->assertDatabaseCount('school_offers', 1);
+
+        $offer = \App\Models\SchoolOffer::firstOrFail();
+        $pdfRoute = route('school-registrations.offers.download', [$offer, 'pdf']);
+        $docxRoute = route('school-registrations.offers.download', [$offer, 'docx']);
+        $pdf = $this->get($pdfRoute)->assertDownload('Surat-Penawaran-001-SPW-SIS-XII-2026.pdf')->getContent();
+        $docx = $this->get($docxRoute)->assertDownload('Surat-Penawaran-001-SPW-SIS-XII-2026.docx')->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertStringStartsWith('PK', $docx);
+        $this->patch(route('school-registrations.offers.archive', $offer))->assertRedirect($archive);
+        $this->get($index)->assertDontSee('SMK Arsip Uji');
+        $this->get($archive)->assertSee('SMK Arsip Uji');
+        $this->assertSame($pdf, $this->get($pdfRoute)->assertOk()->getContent());
+        $this->assertSame($docx, $this->get($docxRoute)->assertOk()->getContent());
+
+        $retry = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, array_replace($issue, ['submission_token' => $retry]))->assertRedirect($index);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $retry, 'letter_number' => '002/SPW/SIS/XII/2026']);
+        $nextYear = (string) \Illuminate\Support\Str::uuid();
+        $this->post($endpoint, array_replace($issue, ['submission_token' => $nextYear, 'date' => '2027-01-05']))->assertRedirect($index);
+        $this->assertDatabaseHas('school_offers', ['submission_token' => $nextYear, 'letter_number' => '001/SPW/SIS/I/2027']);
+        $this->actingAs($this->clientUser)->get($pdfRoute)->assertForbidden();
     }
 
     public function test_payment_accepts_indonesian_currency_format(): void
