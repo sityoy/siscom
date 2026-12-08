@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendInvoiceWhatsAppReminder;
 use App\Models\AdminNotification;
 use App\Models\Client;
 use App\Models\CompanySetting;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\InvoiceWhatsAppReminder;
 use App\Models\Notification;
 use App\Models\Payment;
 use App\Models\ProcurementDocument;
@@ -20,7 +22,11 @@ use App\Support\JobTitleTranslator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -283,6 +289,128 @@ class SystemSmokeTest extends TestCase
         $this->assertRoutesDoNotReturnServerErrors($routes);
     }
 
+    public function test_visible_sidebar_links_open_for_each_role(): void
+    {
+        $this->attachPortalSchoolsDatabase();
+        Role::create(['name' => 'admin']);
+        $staff = User::factory()->create()->assignRole('admin');
+        foreach ([$this->admin, $staff, $this->clientUser] as $actor) {
+            $this->actingAs($actor);
+            $collect = function (array $items) use (&$collect, $actor): array {
+                $urls = [];
+                foreach ($items as $item) {
+                    if (isset($item['can']) && $actor->cannot($item['can'])) {
+                        continue;
+                    }
+                    if (isset($item['submenu'])) {
+                        $urls += $collect($item['submenu']);
+                    } elseif (isset($item['route'])) {
+                        $urls[$item['text']] = route($item['route']);
+                    } elseif (isset($item['url']) && $item['url'] !== 'logout') {
+                        $urls[$item['text']] = url($item['url']);
+                    }
+                }
+
+                return $urls;
+            };
+            $this->assertRoutesDoNotReturnServerErrors($collect(config('adminlte.menu')));
+        }
+    }
+
+    public function test_invoice_without_client_supports_a_blank_or_manual_recipient_and_payment(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 8));
+        Mail::fake();
+        Queue::fake();
+        $this->actingAs($this->admin)->get(route('invoices.create'))
+            ->assertOk()->assertSee('Tanpa akun atau isi manual')
+            ->assertSee('name="manual_client_name"', false);
+        $data = [
+            'client_id' => '',
+            'invoice_type' => 'general',
+            'invoice_number' => 'INV-RECIPIENT-MANUAL',
+            'invoice_date' => '2026-12-08',
+            'due_date' => '2026-12-15',
+            'status' => 'unpaid',
+            'vat_percent' => 0,
+            'description' => ['Jasa konsultasi'],
+            'qty' => [1],
+            'item_type' => ['service'],
+            'unit' => ['Paket'],
+            'price' => [500000],
+            'client_signature_mode' => 'received',
+        ];
+        $notifications = Notification::count();
+        $this->post(route('invoices.store'), array_replace($data, ['invoice_type' => 'renewal']))
+            ->assertSessionHasErrors('client_id');
+        $this->post(route('invoices.store'), $data)->assertRedirect(route('invoices.index'));
+        $invoice = Invoice::where('invoice_number', $data['invoice_number'])->sole();
+        $this->assertNull($invoice->client_id);
+        $this->assertNull($invoice->billingName());
+        $this->get(route('invoices.pdf', [$invoice, 'lang' => 'en']))->assertOk();
+        $this->get(route('agreements.create', $invoice))->assertRedirect(route('invoices.edit', $invoice));
+
+        $receiver = [
+            'manual_client_name' => 'CV Klien Manual',
+            'manual_client_address' => 'Jakarta Selatan',
+            'manual_client_email' => 'manual-recipient@example.test',
+        ];
+        $this->put(route('invoices.update', $invoice), $data + $receiver)
+            ->assertRedirect(route('invoices.index'));
+        $invoice->refresh();
+        $this->assertNull($invoice->client_id);
+        $this->assertSame($receiver['manual_client_name'], $invoice->billingName());
+        $this->get(route('invoices.index'))->assertOk()->assertSee($receiver['manual_client_name']);
+        $this->get(route('invoices.edit', $invoice))->assertOk()->assertSee($receiver['manual_client_email']);
+        $this->get(route('agreements.create', $invoice))->assertOk()->assertSee($receiver['manual_client_name']);
+        $this->get(route('capital.index'))->assertOk()->assertSee($receiver['manual_client_name']);
+        foreach (['id', 'en'] as $language) {
+            $pdf = view('admin.invoices.pdf', [
+                'invoice' => $invoice, 'company' => CompanySetting::firstOrFail(), 'language' => $language,
+            ])->render();
+            foreach ($receiver as $value) {
+                $this->assertStringContainsString($value, $pdf);
+            }
+        }
+        $this->get(route('payments.create', ['invoice_id' => $invoice->id]))->assertOk()->assertSee($receiver['manual_client_name']);
+        $this->post(route('payments.store'), [
+            'invoice_id' => $invoice->id, 'payment_date' => '2026-12-08', 'payment_method' => 'Cash', 'amount' => '500.000',
+        ])->assertRedirect(route('payments.index'));
+        $payment = $invoice->payments()->sole();
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->get(route('payments.receipt', $payment))->assertOk();
+        $this->assertSame($notifications, Notification::count());
+        Mail::assertNothingSent();
+        Queue::assertNothingPushed();
+
+        $this->actingAs($this->clientUser);
+        $this->get(route('client.invoices'))->assertOk()->assertDontSee($data['invoice_number']);
+        $this->get(route('client.invoices.pdf', $invoice))->assertStatus(403);
+        $this->get(route('client.payments.receipt', $payment))->assertNotFound();
+        $this->get(URL::temporarySignedRoute('invoice.whatsapp.pdf', now()->addHour(), ['invoice' => $invoice]))
+            ->assertNotFound();
+    }
+
+    public function test_scheduled_reminder_is_skipped_after_an_invoice_switches_to_manual_recipient(): void
+    {
+        Http::fake();
+        $reminder = InvoiceWhatsAppReminder::create([
+            'invoice_id' => $this->invoice->id,
+            'phone' => $this->client->phone,
+            'reminder_date' => today(),
+            'scheduled_at' => now(),
+            'status' => 'pending',
+        ]);
+        $this->invoice->update([
+            'client_id' => null, 'manual_client_name' => 'Penerima Pengganti',
+        ]);
+
+        (new SendInvoiceWhatsAppReminder($reminder->id))->handle(app(InvoiceReminderMessageService::class));
+
+        $this->assertSame('skipped', $reminder->fresh()->status);
+        Http::assertNothingSent();
+    }
+
     public function test_final_payment_locks_only_its_invoice_even_for_a_later_payment_date(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 24));
@@ -532,10 +660,8 @@ class SystemSmokeTest extends TestCase
 
     public function test_approval_and_addons_preserve_existing_school_modules(): void
     {
-        $db = \Illuminate\Support\Facades\DB::connection();
-        $db->statement("ATTACH DATABASE ':memory:' AS db_portalsiscom");
-        $db->statement("CREATE TABLE db_portalsiscom.schools (id INTEGER PRIMARY KEY, code TEXT, npsn TEXT, name TEXT, contact TEXT, requested_package TEXT, requested_modules TEXT, active INTEGER, until_date TEXT, modules TEXT, siscom_user_id INTEGER, cbt_status TEXT)");
-        $school = $db->table('db_portalsiscom.schools');
+        $this->attachPortalSchoolsDatabase();
+        $school = DB::table('db_portalsiscom.schools');
         $school->insert(['id'=>1,'name'=>'Sekolah Uji','code'=>'sis-uji','npsn'=>'12345678',
             'active'=>false,'modules'=>'','requested_package'=>'pilihan','requested_modules'=>'keuangan']);
         $this->actingAs($this->admin)->get(route('school-registrations.index'))->assertOk()->assertSeeText('CBT + modul pilihan');
@@ -1046,6 +1172,19 @@ class SystemSmokeTest extends TestCase
             'Jabatan Khusus Sekolah',
             JobTitleTranslator::translate('Jabatan Khusus Sekolah', 'en'),
         );
+    }
+
+    private function attachPortalSchoolsDatabase(): void
+    {
+        if (! collect(DB::select('PRAGMA database_list'))->contains('name', 'db_portalsiscom')) {
+            DB::statement("ATTACH DATABASE ':memory:' AS db_portalsiscom");
+        }
+
+        DB::statement('CREATE TABLE IF NOT EXISTS db_portalsiscom.schools (
+            id INTEGER PRIMARY KEY, code TEXT, npsn TEXT, name TEXT, contact TEXT,
+            requested_package TEXT, requested_modules TEXT, active INTEGER, until_date TEXT,
+            modules TEXT, siscom_user_id INTEGER, cbt_status TEXT
+        )');
     }
 
     /**

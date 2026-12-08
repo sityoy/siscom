@@ -193,9 +193,9 @@
     $approvalImages = $verificationUrl && $invoice->company_signature_mode === 'artwork'
         ? app(\App\Services\InvoiceApprovalArtwork::class)->images()
         : [];
-    $schoolSignerName = $invoice->client->authorized_official_name;
-    $schoolSignerTitleSource = $invoice->client->authorized_official_title
-        ?: ($language === 'id' ? 'Kepala Sekolah' : 'Principal');
+    $schoolSignerName = $invoice->client?->authorized_official_name;
+    $schoolSignerTitleSource = $invoice->client?->authorized_official_title
+        ?: ($invoice->client ? ($language === 'id' ? 'Kepala Sekolah' : 'Principal') : null);
     $schoolSignerTitle = \App\Support\JobTitleTranslator::translate(
         $schoolSignerTitleSource,
         $language,
@@ -261,9 +261,9 @@
         <td>
             <div class="box">
                 <div class="section-title">{{ $labels['bill_to'] }}</div>
-                <strong>{{ $invoice->client->signatureCompanyName() }}</strong><br>
-                @if($invoice->client->address){{ $invoice->client->address }}<br>@endif
-                @if($invoice->client->email){{ $invoice->client->email }}@endif
+                <strong>{{ $invoice->billingName() }}</strong><br>
+                @if($invoice->billingAddress()){{ $invoice->billingAddress() }}<br>@endif
+                {{ $invoice->billingEmail() }}
             </div>
         </td>
         <td>
@@ -415,7 +415,7 @@
             <td>
                 &nbsp;<br>
                 {{ $clientSignatureMode === 'received' ? $labels['received_by'] : $labels['approved_by'] }}<br><strong>{{ $schoolSignerTitle }}</strong>
-                <br> {{ trim((string) $invoice->client->company) }}
+                <br> {{ $invoice->client ? trim((string) $invoice->client->company) : $invoice->billingName() }}
                 <div class="signature-space"></div>
                 <span class="signer-name">{{ $schoolSignerName ?: '(...................................)' }}</span>
             </td>

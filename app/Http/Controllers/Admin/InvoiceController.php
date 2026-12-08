@@ -6,10 +6,10 @@ use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Project;
 use Illuminate\Http\Request;
-use App\Models\InvoiceItem;
 use App\Mail\InvoiceMail;
 use App\Services\InvoiceReminderScheduler;
 use App\Services\InvoiceApprovalArtwork;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use App\Http\Controllers\Controller;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -127,7 +127,7 @@ class InvoiceController extends Controller
 
         $request->validate([
 
-            'client_id' => 'required|exists:clients,id',
+            ...$this->recipientRules($request),
 
             'project_id' => 'nullable|required_if:invoice_type,spj|exists:projects,id',
 
@@ -234,7 +234,7 @@ class InvoiceController extends Controller
 
         $invoice = new Invoice([
 
-            'client_id' => $project?->client_id ?? $request->client_id,
+            ...$this->recipientAttributes($request, $project),
 
             'project_id' => $request->project_id,
 
@@ -300,99 +300,35 @@ class InvoiceController extends Controller
             throw ValidationException::withMessages(['continue_to_payment' => $paymentBlock]);
         }
 
-        $invoice->save();
+        DB::transaction(function () use ($invoice, $request): void {
+            $invoice->save();
+            $this->storeItems($invoice, $request);
+            app(ProjectInvoiceSyncService::class)->syncAfterInvoiceSaved($invoice->fresh('project'));
 
-        Notification::create([
+            if ($invoice->client_id !== null) {
+                Notification::create([
+                    'client_id' => $invoice->client_id,
+                    'title' => 'Invoice Baru',
+                    'message' => 'Invoice baru telah dibuat dengan nominal Rp '
+                        .number_format($invoice->grand_total, 0, ',', '.'),
+                ]);
+            }
+        });
 
-            'client_id' => $invoice->client_id,
-
-            'title' => 'Invoice Baru',
-
-
-            'message' =>
-                'Invoice baru telah dibuat dengan nominal Rp ' .
-                number_format(
-                    $invoice->grand_total,
-                    0,
-                    ',',
-                    '.'
-                ),
-        ]);
-
-        foreach ($request->description as $index => $description) {
-
-            $qty = $request->qty[$index];
-
-            $price = $request->price[$index];
-
-            $itemType = $request->item_type[$index];
-
-            $usesPeriod = $request->invoice_type !== 'spj'
-                && (
-                    in_array($request->invoice_type, ['project', 'renewal'], true)
-                    || in_array($itemType, ['service', 'rental'], true)
-                );
-
-            $total = $qty * $price;
-
-            InvoiceItem::create([
-
-                'invoice_id' => $invoice->id,
-
-                'description' => $description,
-
-                'item_type' => $itemType,
-
-                'specification' => $request->specification[$index] ?? null,
-
-                'qty' => $qty,
-
-                'unit' => $request->unit[$index],
-
-                'price' => $price,
-
-                'total' => $total,
-
-                'duration' => $usesPeriod ? ($request->duration[$index] ?? null) : null,
-
-                'duration_type' => $usesPeriod ? ($request->duration_type[$index] ?? null) : null,
-
-                'start_date' => $usesPeriod ? ($request->start_date[$index] ?? null) : null,
-
-                'end_date' => $usesPeriod ? ($request->end_date[$index] ?? null) : null,
-
-            ]);
-        }
-
-        app(ProjectInvoiceSyncService::class)
-            ->syncAfterInvoiceSaved($invoice->fresh('project'));
-
-        // EMAIL
-        try {
-
-            Mail::to(
-                $invoice->client->email
-            )->send(
-                new InvoiceMail($invoice)
-            );
-
-
+        if ($invoice->client_id !== null) {
+            try {
+                if ($email = $invoice->client?->email) {
+                    Mail::to($email)->send(new InvoiceMail($invoice));
+                }
             } catch (\Exception $e) {
-
-                // skip email error localhost
-
+                report($e);
             }
 
-        // WHATSAPP
-        try {
-
-            app(InvoiceReminderScheduler::class)
-                ->scheduleInvoice($invoice);
-
-        } catch (\Exception $e) {
-
-            report($e);
-
+            try {
+                app(InvoiceReminderScheduler::class)->scheduleInvoice($invoice);
+            } catch (\Exception $e) {
+                report($e);
+            }
         }
 
         if ($continueToPayment) {
@@ -433,7 +369,7 @@ class InvoiceController extends Controller
             $this->normalizeLegacyItemDetails($request);
 
             $request->validate([
-                'client_id' => 'required|exists:clients,id',
+                ...$this->recipientRules($request),
                 'project_id' => 'nullable|required_if:invoice_type,spj|exists:projects,id',
                 'invoice_number' => [
                     'required',
@@ -518,9 +454,9 @@ class InvoiceController extends Controller
                 $subtotal + $vat + $serviceFee;
 
 
-            $invoice->update([
+            $invoice->fill([
 
-                'client_id' => $project?->client_id ?? $request->client_id,
+                ...$this->recipientAttributes($request, $project),
 
                 'project_id' => $request->project_id,
 
@@ -579,58 +515,14 @@ class InvoiceController extends Controller
 
             ]);
 
-            $invoice->items()->delete();
+            DB::transaction(function () use ($invoice, $request, $previousProjectId): void {
+                $invoice->save();
+                $invoice->items()->delete();
+                $this->storeItems($invoice, $request);
 
-            foreach ($request->description as $index => $description) {
-
-                $qty = $request->qty[$index];
-
-                $price = $request->price[$index];
-
-                $itemType = $request->item_type[$index];
-
-                $usesPeriod = $request->invoice_type !== 'spj'
-                    && (
-                        in_array($request->invoice_type, ['project', 'renewal'], true)
-                        || in_array($itemType, ['service', 'rental'], true)
-                    );
-
-                $total = $qty * $price;
-
-
-                InvoiceItem::create([
-
-                    'invoice_id' => $invoice->id,
-
-                    'description' => $description,
-
-                    'item_type' => $itemType,
-
-                    'specification' => $request->specification[$index] ?? null,
-
-                    'qty' => $qty,
-
-                    'unit' => $request->unit[$index],
-
-                    'price' => $price,
-
-                    'total' => $total,
-
-                    'duration' => $usesPeriod ? ($request->duration[$index] ?? null) : null,
-
-                    'duration_type' => $usesPeriod ? ($request->duration_type[$index] ?? null) : null,
-
-                    'start_date' => $usesPeriod ? ($request->start_date[$index] ?? null) : null,
-
-                    'end_date' => $usesPeriod ? ($request->end_date[$index] ?? null) : null,
-
-                ]);
-
-
-            }
-
-            app(ProjectInvoiceSyncService::class)
-                ->syncAfterInvoiceSaved($invoice->fresh('project'), $previousProjectId);
+                app(ProjectInvoiceSyncService::class)
+                    ->syncAfterInvoiceSaved($invoice->fresh('project'), $previousProjectId);
+            });
 
             return redirect()
                 ->route('invoices.index')
@@ -697,7 +589,60 @@ class InvoiceController extends Controller
 
     public function whatsappPdf(Request $request, Invoice $invoice)
     {
+        abort_unless($invoice->client_id !== null, 404);
+
         return $this->viewPdf($request, $invoice);
+    }
+
+    private function storeItems(Invoice $invoice, Request $request): void
+    {
+        foreach ($request->description as $index => $description) {
+            $qty = $request->qty[$index];
+            $price = $request->price[$index];
+            $itemType = $request->item_type[$index];
+            $usesPeriod = $request->invoice_type !== 'spj'
+                && (in_array($request->invoice_type, ['project', 'renewal'], true)
+                    || in_array($itemType, ['service', 'rental'], true));
+
+            $invoice->items()->create([
+                'description' => $description,
+                'item_type' => $itemType,
+                'specification' => $request->specification[$index] ?? null,
+                'qty' => $qty,
+                'unit' => $request->unit[$index],
+                'price' => $price,
+                'total' => $qty * $price,
+                'duration' => $usesPeriod ? ($request->duration[$index] ?? null) : null,
+                'duration_type' => $usesPeriod ? ($request->duration_type[$index] ?? null) : null,
+                'start_date' => $usesPeriod ? ($request->start_date[$index] ?? null) : null,
+                'end_date' => $usesPeriod ? ($request->end_date[$index] ?? null) : null,
+            ]);
+        }
+    }
+
+    private function recipientRules(Request $request): array
+    {
+        return [
+            'client_id' => [
+                'nullable', 'integer', 'exists:clients,id',
+                Rule::requiredIf($request->input('invoice_type') === 'renewal' && ! $request->filled('project_id')),
+            ],
+            'manual_client_name' => 'nullable|string|max:255',
+            'manual_client_address' => 'nullable|string|max:1000',
+            'manual_client_email' => 'nullable|email|max:255',
+        ];
+    }
+
+    private function recipientAttributes(Request $request, ?Project $project): array
+    {
+        $clientId = $project?->client_id ?? ($request->integer('client_id') ?: null);
+
+        return [
+            'client_id' => $clientId,
+            'manual_client_name' => $clientId === null ? $request->input('manual_client_name') : null,
+            'manual_client_address' => $clientId === null ? $request->input('manual_client_address') : null,
+            'manual_client_email' => $clientId === null ? $request->input('manual_client_email') : null,
+        ];
     }
 
     private function invoiceLanguage(Request $request): string

@@ -120,7 +120,7 @@
 
                             <td>
 
-                                {{ $invoice->client?->signatureCompanyName() ?? '-' }}
+                                {{ $invoice->billingName() }}
 
                             </td>
 

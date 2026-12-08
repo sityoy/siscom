@@ -39,7 +39,8 @@
                                 data-record-settlement="{{ $recordSettlement ? '1' : '' }}"
                                 data-settlement-date="{{ $recordSettlement || ($editing && $payment->recorded_settlement) ? $invoice->paid_at?->toDateString() : '' }}"
                                 @selected((string) $selected === (string) $invoice->id)>
-                            {{ $invoice->invoice_number }} · {{ $invoice->client->signatureCompanyName() }} ·
+                            {{ $invoice->invoice_number }}
+                            @if($invoice->billingName()) · {{ $invoice->billingName() }} @endif ·
                             {{ $invoice->project?->title ?? ($invoice->invoice_type === 'renewal' ? $invoice->type_label : 'Tanpa proyek') }}
                             @if($recordSettlement) · Lunas, pembayaran belum tercatat @endif
                         </option>

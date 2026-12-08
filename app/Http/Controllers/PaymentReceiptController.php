@@ -26,7 +26,7 @@ class PaymentReceiptController extends Controller
     private function download(Payment $payment): Response
     {
         $payment->loadMissing('invoice.client');
-        abort_unless($payment->invoice?->client, 404);
+        abort_unless($payment->invoice, 404);
 
         $company = CompanySetting::first();
         $receiptNumber = 'NP-'.str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT);

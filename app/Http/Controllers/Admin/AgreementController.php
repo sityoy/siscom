@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AgreementController extends Controller
@@ -35,6 +36,10 @@ class AgreementController extends Controller
             return to_route('invoices.index')->with('error', 'Invoice yang dibatalkan tidak dapat dipakai untuk membuat MoU.');
         }
 
+        if (blank($invoice->recipientName())) {
+            return to_route('invoices.edit', $invoice)->with('error', 'Isi nama penerima invoice sebelum membuat MoU.');
+        }
+
         $invoice->load(['client', 'project', 'items']);
         $company = CompanySetting::first();
         $today = today()->toDateString();
@@ -42,7 +47,7 @@ class AgreementController extends Controller
         $scope = $invoice->items->pluck('description')->filter()->implode("\n");
         $details = [
             'provider_address' => $company?->company_address,
-            'client_address' => $invoice->client->address,
+            'client_address' => $invoice->billingAddress(),
         ];
         $paymentTerms = null;
 
@@ -80,8 +85,8 @@ class AgreementController extends Controller
                 'details' => $details,
                 'provider_signer' => $company?->director_name,
                 'provider_title' => JobTitleTranslator::translate($company?->director_title, 'id'),
-                'client_signer' => $invoice->client->authorized_official_name,
-                'client_title' => JobTitleTranslator::translate($invoice->client->authorized_official_title, 'id'),
+                'client_signer' => $invoice->client?->authorized_official_name,
+                'client_title' => JobTitleTranslator::translate($invoice->client?->authorized_official_title, 'id'),
             ]),
         ]);
     }
@@ -101,6 +106,10 @@ class AgreementController extends Controller
                 return null;
             }
 
+            if (blank($invoice->recipientName())) {
+                throw ValidationException::withMessages(['invoice' => 'Isi nama penerima invoice sebelum membuat MoU.']);
+            }
+
             $company = CompanySetting::first();
             $provider = $company?->legal_name ?: ($company?->company_name ?: 'PT SITYOY IT SOLUTIONS');
 
@@ -109,7 +118,7 @@ class AgreementController extends Controller
                 'invoice_date' => $invoice->invoice_date ?? $invoice->created_at,
                 'invoice_total' => $invoice->grand_total,
                 'provider_name' => $provider,
-                'client_name' => $invoice->client->name,
+                'client_name' => $invoice->recipientName(),
                 'client_id' => $invoice->client_id,
                 'letterhead' => [
                     'legal_name' => $provider,
@@ -178,7 +187,7 @@ class AgreementController extends Controller
 
         return to_route('agreements.show', $agreement)->with(
             $finalized ? 'success' : 'error',
-            $finalized ? 'MoU final siap ditandatangani dan tersedia di portal client.' : 'Finalisasi memerlukan invoice aktif yang masih terhubung ke client yang sama.',
+            $finalized ? 'MoU final siap ditandatangani.' : 'Finalisasi memerlukan invoice aktif dengan penerima yang sesuai.',
         );
     }
 

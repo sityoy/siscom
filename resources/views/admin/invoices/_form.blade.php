@@ -96,9 +96,9 @@
                     </select>
                 </div>
                 <div class="col-md-4 mb-3">
-                    <label>Client <span class="text-danger">*</span></label>
-                    <select name="client_id" id="client-id" class="form-control" required>
-                        <option value="">-- Pilih Client --</option>
+                    <label for="client-id">Client</label>
+                    <select name="client_id" id="client-id" class="form-control">
+                        <option value="" @selected(! $selectedClient)>Tanpa akun atau isi manual</option>
                         @foreach($clients as $client)
                             <option value="{{ $client->id }}" @selected((string) $selectedClient === (string) $client->id)>{{ $client->name }}</option>
                         @endforeach
@@ -124,6 +124,28 @@
                     </select>
                 </div>
             </div>
+
+            <fieldset id="manual-client" class="mb-3" @disabled($selectedClient || $selectedProject) @if($selectedClient || $selectedProject) hidden @endif>
+                <legend class="h6">Penerima invoice manual</legend>
+                <p class="small text-muted mb-2">Isi data yang ingin dicetak di invoice. Semua kolom boleh dikosongkan.</p>
+                <div class="form-row">
+                    <div class="form-group col-md-4">
+                        <label for="manual-client-name">Nama orang atau perusahaan</label>
+                        <input id="manual-client-name" name="manual_client_name" class="form-control" maxlength="255"
+                            value="{{ old('manual_client_name', $invoice?->manual_client_name) }}">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="manual-client-address">Alamat</label>
+                        <textarea id="manual-client-address" name="manual_client_address" class="form-control" rows="2"
+                            maxlength="1000">{{ old('manual_client_address', $invoice?->manual_client_address) }}</textarea>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="manual-client-email">Email pada dokumen</label>
+                        <input id="manual-client-email" name="manual_client_email" type="email" class="form-control" maxlength="255"
+                            value="{{ old('manual_client_email', $invoice?->manual_client_email) }}">
+                    </div>
+                </div>
+            </fieldset>
 
             <div id="spj-info" class="alert alert-warning d-none">
                 <strong>Invoice SPJ/Rekanan:</strong> wajib memilih project. Item memakai rincian pengadaan—jenis barang/jasa, spesifikasi, volume, satuan, harga satuan, dan total—tanpa mengikuti durasi paket jasa/sewa.
@@ -330,6 +352,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const invoiceType = document.getElementById('invoice-type');
     const projectSelect = document.getElementById('project-id');
     const clientSelect = document.getElementById('client-id');
+    const manualClient = document.getElementById('manual-client');
     const taxRate = @json($company->usesUmkmFinal() ? (float) $company->income_tax_rate : 0);
     const today = @json(now()->format('Y-m-d'));
     const money = value => 'Rp ' + Math.round(value || 0).toLocaleString('id-ID');
@@ -360,8 +383,18 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('spj-info').classList.toggle('d-none', !isSpj);
         document.getElementById('project-required').classList.toggle('d-none', !isSpj);
         projectSelect.required = isSpj;
+        syncClientFields();
         document.getElementById('invoice-type-badge').textContent = typeLabels[invoiceType.value] || 'Invoice';
         renumberItems();
+    }
+
+    function syncClientFields() {
+        const hasProject = Boolean(projectSelect.value);
+        if (hasProject) clientSelect.value = projectSelect.selectedOptions[0].dataset.client || '';
+        const needsAccount = invoiceType.value === 'renewal';
+        clientSelect.required = needsAccount && !hasProject;
+        clientSelect.disabled = hasProject;
+        manualClient.hidden = manualClient.disabled = hasProject || needsAccount || Boolean(clientSelect.value);
     }
 
     function calculateTotals() {
@@ -377,11 +410,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('invoice-date-today').addEventListener('click', () => document.getElementById('invoice-date').value = today);
     projectSelect.addEventListener('change', function () {
-        const option = this.options[this.selectedIndex]; if (!option.value) return;
-        clientSelect.value = option.dataset.client || '';
+        const option = this.options[this.selectedIndex];
+        if (!option.value) clientSelect.value = '';
+        syncClientFields();
+        if (!option.value) return;
         if (!@json($isEdit) && document.querySelectorAll('.invoice-item').length === 1) { const item = document.querySelector('.invoice-item'); if (!item.querySelector('.description').value) item.querySelector('.description').value = option.dataset.title || ''; if (!(parseFloat(item.querySelector('.price').value) > 0)) item.querySelector('.price').value = option.dataset.budget || 0; }
         document.getElementById('late-fee-active').checked = option.dataset.lateActive === '1'; document.getElementById('late-fee-per-month').value = option.dataset.lateFee || 100000; calculateTotals();
     });
+    clientSelect.addEventListener('change', syncClientFields);
     document.getElementById('add-item').addEventListener('click', function () {
         const item = document.querySelector('.invoice-item').cloneNode(true); item.querySelectorAll('input, textarea').forEach(field => field.value = ''); item.querySelector('.qty').value = 1; item.querySelector('.unit').value = invoiceType.value === 'general' ? 'Pcs' : 'Paket'; item.querySelector('.item-type').value = invoiceType.value === 'general' ? 'goods' : 'service'; item.querySelector('.duration').value = 1; item.querySelector('.duration-type').value = 'Hari'; item.classList.remove('mb-0'); document.getElementById('invoice-items').appendChild(item); renumberItems(); calculateTotals();
     });

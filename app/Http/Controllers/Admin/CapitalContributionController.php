@@ -188,7 +188,7 @@ class CapitalContributionController extends Controller
     private function invoiceQuery(): Builder
     {
         return Invoice::query()
-            ->select(['id', 'client_id', 'invoice_number', 'grand_total'])
+            ->select(['id', 'client_id', 'manual_client_name', 'invoice_number', 'grand_total'])
             ->with('client:id,name')
             ->orderByDesc('id');
     }
