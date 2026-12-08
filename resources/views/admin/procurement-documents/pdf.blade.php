@@ -78,7 +78,7 @@
     @if($schoolIssued)
         Dokumen administratif yang dibuat melalui SIS.COM; berlaku setelah diperiksa dan disahkan oleh pihak sekolah.
     @else
-        {{ $company?->website ?: 'SIS.COM' }} — Dokumen dibuat melalui Sistem Administrasi Rekanan SIS.COM
+        {{ $company?->website ?: 'sityoyitsolutions.com' }}
     @endif
 </div>
 </body>
