@@ -43,6 +43,8 @@
         .signature-table td { padding: 0 10px; vertical-align: top; }
         .signature-space { height: 60px; }
         .draft-watermark { position: absolute; top: 42%; left: 20%; transform: rotate(-35deg); font-size: 90px; color: rgba(220,38,38,.10); font-weight: bold; z-index: -1; }
+        .archive-mark { position: absolute; top: 44%; left: 12%; width: 76%; text-align: center; transform: rotate(-32deg); font-size: 100px; letter-spacing: 8px; font-weight: bold; color: #cbd5e1; opacity: .3; z-index: -1; }
+        .archive-label { text-align: center; border: 1px solid #94a3b8; color: #64748b; padding: 5px 12px; font-size: 11px; font-weight: bold; letter-spacing: 3px; margin-bottom: 12px; }
     </style>
 </head>
 <body>
@@ -107,6 +109,10 @@
 @foreach($documents as $document)
     @php($schoolIssued = in_array($document->type, ['purchase_order', 'work_order'], true))
     <div class="page-break"></div>
+    @if($document->status === 'archived')
+        <div class="archive-mark" aria-hidden="true">ARSIP</div>
+        <div class="archive-label">ARSIP</div>
+    @endif
     @if($schoolIssued)
         <table class="header">
             <tr>

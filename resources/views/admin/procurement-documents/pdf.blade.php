@@ -27,7 +27,7 @@
         .meta-table td { padding: 2px 3px; vertical-align: top; }
         .detail-table { margin: 14px 0; }
         .detail-table th { background: #0a3b96; color: white; padding: 8px; border: 1px solid #cbd5e1; }
-        .detail-table td { padding: 9px; border: 1px solid #cbd5e1; vertical-align: top; }
+        .detail-table td { padding: 9px; border: 1px solid #dbe2ea; vertical-align: top; }
         .tax-table { width: 58%; margin: 8px 0 14px auto; }
         .tax-table td { padding: 5px; border-bottom: 1px solid #dbe2ea; }
         .section-title { font-weight: bold; color: #0a3b96; margin-top: 14px; }
@@ -38,6 +38,7 @@
         .signature-table td { vertical-align: top; padding: 0 12px; }
         .signature-space { height: 70px; }
         .draft-watermark { position: absolute; top: 42%; left: 20%; transform: rotate(-35deg); font-size: 95px; color: rgba(220,38,38,.12); font-weight: bold; z-index: -1; }
+        .archive-watermark { position: fixed; top: 42%; left: 12%; width: 76%; text-align: center; transform: rotate(-32deg); font-size: 100px; letter-spacing: 8px; color: #cbd5e1; font-weight: bold; opacity: .25; z-index: -1; }
         .footer { position: fixed; bottom: -8mm; left: 0; right: 0; text-align: center; color: #64748b; font-size: 8px; border-top: 1px solid #dbe2ea; padding-top: 5px; }
     </style>
 </head>
@@ -48,6 +49,10 @@
     $logoPath = $configuredLogo && file_exists($configuredLogo) ? $configuredLogo : $defaultLogo;
     $schoolIssued = isset($document) && in_array($document->type, ['purchase_order', 'work_order'], true);
 @endphp
+
+@if(isset($document) && $document->status === 'archived')
+    <div class="archive-watermark" aria-hidden="true">ARSIP</div>
+@endif
 
 @if($schoolIssued)
     <table class="header">
