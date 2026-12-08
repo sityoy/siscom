@@ -468,6 +468,11 @@ return [
                         'icon' => 'fas fa-clipboard-check',
                     ],
                     [
+                        'text' => 'Surat Jalan',
+                        'url'  => 'admin/procurement-documents/type/delivery_note',
+                        'icon' => 'fas fa-truck',
+                    ],
+                    [
                         'text' => 'BAST',
                         'url'  => 'admin/procurement-documents/type/handover',
                         'icon' => 'fas fa-people-carry',

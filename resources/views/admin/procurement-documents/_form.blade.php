@@ -198,15 +198,26 @@
     <textarea name="terms" class="form-control" rows="4" placeholder="Satu ketentuan per baris">{{ old('terms', $document->terms) }}</textarea>
 </div>
 
+<div class="mb-3" id="delivery-fields" @if(old('type', $document->type) !== 'delivery_note') hidden @endif>
+    <label for="delivery-address">Alamat Pengiriman</label>
+    <textarea id="delivery-address" name="delivery_address" class="form-control" rows="2" maxlength="1000"
+              placeholder="Alamat penerima pada invoice">{{ old('delivery_address', $document->metadata['delivery_address'] ?? null) }}</textarea>
+    <small class="form-text text-muted">Isi jika alamat tujuan pengiriman berbeda dari alamat pada invoice.</small>
+</div>
+
 <div class="mb-3">
     <label>Catatan Tambahan</label>
     <textarea name="notes" class="form-control" rows="3">{{ old('notes', $document->notes) }}</textarea>
 </div>
 
-@if(isset($scopeInvoice))
-    <div id="handover-scope-preview" data-invoice="{{ $scopeInvoice->id }}"
-         @if((string) $selectedInvoiceId !== (string) $scopeInvoice->id || old('type', $document->type) !== 'handover') hidden @endif>
-        @include('admin.invoice-handovers._scope', ['items' => $scopeInvoice->items])
+@if(isset($scopeInvoice) && ($scopeHeading = $document->invoiceItemHeading()))
+    <div id="invoice-scope-preview" data-invoice="{{ $scopeInvoice->id }}" data-type="{{ $document->type }}"
+         @if((string) $selectedInvoiceId !== (string) $scopeInvoice->id || old('type', $document->type) !== $document->type) hidden @endif>
+        @include('admin.invoice-handovers._scope', [
+            'items' => $document->type === 'delivery_note' ? $scopeInvoice->items->where('item_type', 'goods') : $scopeInvoice->items,
+            'heading' => $scopeHeading,
+            'emptyMessage' => $document->type === 'delivery_note' ? 'Belum ada barang pada invoice.' : null,
+        ])
     </div>
 @endif
 
@@ -214,6 +225,8 @@
 document.addEventListener('DOMContentLoaded', function () {
     const project = document.getElementById('project_id');
     const invoice = document.getElementById('invoice_id');
+    const type = document.querySelector('select[name="type"]');
+    const deliveryFields = document.getElementById('delivery-fields');
     const amount = document.getElementById('amount');
     const documentDate = document.getElementById('document_date');
     const schoolSignerName = document.getElementById('school_signer_name');
@@ -249,7 +262,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!option || !option.value) return;
 
-        documentDate.value = option.dataset.invoiceDate || documentDate.value;
+        if (type.value !== 'delivery_note') {
+            documentDate.value = option.dataset.invoiceDate || documentDate.value;
+        }
         amount.value = option.dataset.total || amount.value;
         providerTaxStatus.value = option.dataset.taxStatus || '';
         taxBase.value = option.dataset.taxBase || 0;
@@ -280,16 +295,18 @@ document.addEventListener('DOMContentLoaded', function () {
     filterInvoices();
     fillSchoolSigner(false);
 
-    const scopePreview = document.getElementById('handover-scope-preview');
-    if (scopePreview) {
-        const type = document.querySelector('select[name="type"]');
-        const updateScopePreview = () => {
-            scopePreview.hidden = type.value !== 'handover' || invoice.value !== scopePreview.dataset.invoice;
-        };
-        project.addEventListener('change', updateScopePreview);
-        invoice.addEventListener('change', updateScopePreview);
-        type.addEventListener('change', updateScopePreview);
-        updateScopePreview();
-    }
+    const scopePreview = document.getElementById('invoice-scope-preview');
+    const updateDocumentFields = () => {
+        const delivery = type.value === 'delivery_note';
+        deliveryFields.hidden = !delivery;
+        invoice.required = delivery;
+        if (scopePreview) {
+            scopePreview.hidden = type.value !== scopePreview.dataset.type || invoice.value !== scopePreview.dataset.invoice;
+        }
+    };
+    project.addEventListener('change', updateDocumentFields);
+    invoice.addEventListener('change', updateDocumentFields);
+    type.addEventListener('change', updateDocumentFields);
+    updateDocumentFields();
 });
 </script>

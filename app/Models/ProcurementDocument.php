@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 
@@ -14,6 +15,7 @@ class ProcurementDocument extends Model
         'purchase_order' => 'Surat Pesanan / SPK',
         'work_order' => 'Surat Perintah Tugas (SPT)',
         'work_report' => 'Laporan Pelaksanaan Pekerjaan',
+        'delivery_note' => 'Surat Jalan',
         'handover' => 'Berita Acara Serah Terima (BAST)',
         'payment_request' => 'Surat Permohonan Pembayaran',
         'receipt' => 'Kwitansi',
@@ -25,6 +27,7 @@ class ProcurementDocument extends Model
         'purchase_order' => 'SPK',
         'work_order' => 'SPT',
         'work_report' => 'LPP',
+        'delivery_note' => 'SJ',
         'handover' => 'BAST',
         'payment_request' => 'SPP',
         'receipt' => 'KWT',
@@ -113,6 +116,38 @@ class ProcurementDocument extends Model
     public function getStatusLabelAttribute(): string
     {
         return self::STATUSES[$this->status] ?? ucfirst(str_replace('_', ' ', $this->status));
+    }
+
+    public static function packageTypes(bool $hasGoods): array
+    {
+        return $hasGoods ? self::TYPES : array_diff_key(self::TYPES, ['delivery_note' => true]);
+    }
+
+    public function invoiceItemHeading(): ?string
+    {
+        return match ($this->type) {
+            'delivery_note' => 'Barang yang Dikirim',
+            'handover' => 'Ruang Lingkup Serah Terima',
+            'quotation', 'negotiation_minutes', 'purchase_order', 'work_order', 'work_report' => 'Rincian Barang dan Jasa dari Invoice',
+            default => null,
+        };
+    }
+
+    public function invoiceLineItems(): ?Collection
+    {
+        if (!$this->invoice || !$this->invoiceItemHeading()) {
+            return null;
+        }
+
+        $items = $this->invoice->items;
+
+        return $this->type === 'delivery_note' ? $items->where('item_type', 'goods')->values() : $items;
+    }
+
+    public function deliveryAddress(): ?string
+    {
+        return ($this->metadata['delivery_address'] ?? null)
+            ?: ($this->invoice?->billingAddress() ?: $this->project?->client?->address);
     }
 
     public function assignAutomaticNumber(): void

@@ -23,6 +23,16 @@
                 <span class="text-muted">{{ $project->client->name }} · Invoice {{ $invoice->invoice_number }}</span>
             </div>
 
+            <div class="card-body border-bottom">
+                @include('admin.invoice-handovers._scope', [
+                    'items' => $invoice->items,
+                    'heading' => 'Rincian Invoice Acuan',
+                ])
+                @role('super_admin')
+                    <a class="btn btn-outline-secondary btn-sm" href="{{ route('invoices.pdf', ['invoice' => $invoice, 'lang' => 'id']) }}">Unduh Invoice</a>
+                @endrole
+            </div>
+
             <form method="POST" action="{{ route('procurement-documents.packages.update', $project) }}">
                 @csrf
                 @method('PUT')

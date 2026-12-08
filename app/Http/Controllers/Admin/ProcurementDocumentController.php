@@ -80,6 +80,7 @@ class ProcurementDocumentController extends Controller
             'client',
             'procurementPackage.files.uploader',
             'invoices' => fn ($query) => $query
+                ->withExists('goodsItems')
                 ->where('status', '!=', 'cancelled')
                 ->orderByDesc('invoice_date')
                 ->orderByDesc('id'),
@@ -103,7 +104,6 @@ class ProcurementDocumentController extends Controller
 
         return view('admin.procurement-documents.packages', [
             'projects' => $projects,
-            'requiredDocumentCount' => count(ProcurementDocument::TYPES),
             'mode' => $mode,
         ]);
     }
@@ -121,6 +121,7 @@ class ProcurementDocumentController extends Controller
         $invoice = $project->invoices->first();
 
         abort_unless($invoice, 404, 'Project harus memiliki invoice aktif.');
+        $invoice->load('items');
 
         $company = CompanySetting::first();
         $taxRate = $company?->usesUmkmFinal()
@@ -260,7 +261,7 @@ class ProcurementDocumentController extends Controller
         $procurementPackage->files()->create([
             'uploaded_by' => $request->user()->id,
             'category' => $data['category'],
-            'title' => $data['title'] ?: ProcurementPackageFile::CATEGORIES[$data['category']],
+            'title' => ($data['title'] ?? null) ?: ProcurementPackageFile::CATEGORIES[$data['category']],
             'file_path' => $path,
             'original_name' => $file->getClientOriginalName(),
             'file_size' => $file->getSize(),
@@ -369,6 +370,8 @@ class ProcurementDocumentController extends Controller
                 ->orderByDesc('invoice_date')
                 ->orderByDesc('id'),
         ])->latest()->get();
+        $type = (string) $request->query('type');
+        $type = array_key_exists($type, ProcurementDocument::TYPES) ? $type : 'quotation';
         $selectedProject = $request->filled('project_id')
             ? $projects->firstWhere('id', $request->integer('project_id'))
             : null;
@@ -382,9 +385,9 @@ class ProcurementDocumentController extends Controller
             'document' => new ProcurementDocument([
                 'project_id' => $selectedProject?->id,
                 'invoice_id' => $selectedInvoice?->id,
-                'document_date' => ($selectedInvoice?->invoice_date
-                    ?? $selectedInvoice?->created_at
-                    ?? now())->toDateString(),
+                'document_date' => ($type === 'delivery_note'
+                    ? today()
+                    : ($selectedInvoice?->invoice_date ?? $selectedInvoice?->created_at ?? today()))->toDateString(),
                 'amount' => $selectedInvoice?->total_due
                     ?? $selectedProject?->budget
                     ?? 0,
@@ -393,9 +396,7 @@ class ProcurementDocumentController extends Controller
                 'provider_signer_name' => $company?->director_name,
                 'provider_signer_title' => $company?->director_title,
                 'status' => 'ready',
-                'type' => array_key_exists((string) $request->query('type'), ProcurementDocument::TYPES)
-                    ? (string) $request->query('type')
-                    : 'quotation',
+                'type' => $type,
                 'transaction_method' => 'non_siplah',
                 'provider_tax_status' => $selectedInvoice?->income_tax_scheme === 'umkm_final'
                     ? 'umkm_final'
@@ -406,9 +407,7 @@ class ProcurementDocumentController extends Controller
             ]),
             'projects' => $projects,
             'selectedProject' => $selectedProject,
-            'scopeInvoice' => $request->query('type') === 'handover' && $request->filled('invoice_id')
-                ? $selectedInvoice?->load('items')
-                : null,
+            'scopeInvoice' => $selectedInvoice?->load('items'),
         ]);
     }
 
@@ -434,7 +433,7 @@ class ProcurementDocumentController extends Controller
 
     public function show(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'creator']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client', 'creator']);
 
         return view('admin.procurement-documents.show', [
             'document' => $procurementDocument,
@@ -443,7 +442,7 @@ class ProcurementDocumentController extends Controller
 
     public function edit(Request $request, ProcurementDocument $procurementDocument)
     {
-        $scopeInvoice = null;
+        $scopeInvoice = $procurementDocument->invoice?->load('items');
         if ($procurementDocument->type === 'handover' && !$procurementDocument->invoice_id && $request->filled('invoice_id')) {
             $scopeInvoice = $procurementDocument->project->invoices()->with('items')
                 ->where('status', '!=', 'cancelled')
@@ -490,7 +489,7 @@ class ProcurementDocumentController extends Controller
 
     public function pdf(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client']);
         $company = CompanySetting::first();
 
         return Pdf::loadView('admin.procurement-documents.pdf', [
@@ -507,12 +506,13 @@ class ProcurementDocumentController extends Controller
             'client',
             'procurementPackage',
             'invoices' => fn ($query) => $query
-                ->with('items')
+                ->with(['items', 'client'])
+                ->withSum('payments as amount_paid', 'amount')
                 ->where('status', '!=', 'cancelled')
                 ->orderByDesc('invoice_date')
                 ->orderByDesc('id'),
             'procurementDocuments' => fn ($query) =>
-                $query->orderBy('document_date')->orderBy('id'),
+                $query->with(['invoice.items', 'invoice.client'])->orderBy('document_date')->orderBy('id'),
         ]);
 
         $packageInvoice = $project->invoices->first();
@@ -527,10 +527,12 @@ class ProcurementDocumentController extends Controller
             ?? $packageInvoice?->created_at
             ?? now();
 
-        $project->procurementDocuments->each(
-            fn (ProcurementDocument $document) =>
-                $document->setAttribute('document_date', $packageDate),
-        );
+        foreach ($project->procurementDocuments as $document) {
+            $document->setRelation('project', $project);
+            if ($document->type !== 'delivery_note') {
+                $document->setAttribute('document_date', $document->invoice?->invoice_date ?? $packageDate);
+            }
+        }
 
         return Pdf::loadView('admin.procurement-documents.package-pdf', [
             'project' => $project,
@@ -584,7 +586,8 @@ class ProcurementDocumentController extends Controller
         $created = 0;
 
         DB::transaction(function () use ($request, $project, $company, $invoice, $documentDate, &$created) {
-            foreach (array_keys(ProcurementDocument::TYPES) as $type) {
+            $types = ProcurementDocument::packageTypes($invoice->goodsItems()->exists());
+            foreach (array_keys($types) as $type) {
                 if ($project->procurementDocuments()->where('type', $type)->exists()) {
                     continue;
                 }
@@ -595,7 +598,7 @@ class ProcurementDocumentController extends Controller
                     'created_by' => $request->user()->id,
                     'type' => $type,
                     'document_number' => 'TEMP-'.Str::uuid(),
-                    'document_date' => $documentDate->toDateString(),
+                    'document_date' => ($type === 'delivery_note' ? today() : $documentDate)->toDateString(),
                     'status' => 'ready',
                     'subject' => $project->title,
                     'amount' => $invoice?->total_due ?? $project->budget,
@@ -712,9 +715,10 @@ class ProcurementDocumentController extends Controller
         Request $request,
         ?ProcurementDocument $document = null,
     ): array {
-        return $request->validate([
+        $data = $request->validate([
             'project_id' => 'required|exists:projects,id',
-            'invoice_id' => 'nullable|exists:invoices,id',
+            'invoice_id' => 'nullable|required_if:type,delivery_note|exists:invoices,id',
+            'delivery_address' => 'nullable|string|max:1000',
             'type' => ['required', Rule::in(array_keys(ProcurementDocument::TYPES))],
             'document_number' => [
                 'nullable',
@@ -743,6 +747,15 @@ class ProcurementDocumentController extends Controller
             'terms' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
+
+        if ($data['type'] === 'delivery_note') {
+            $data['metadata'] = array_replace($document?->metadata ?? [], [
+                'delivery_address' => $data['delivery_address'] ?? null,
+            ]);
+        }
+        unset($data['delivery_address']);
+
+        return $data;
     }
 
     private function ensureInvoiceBelongsToProject(array $data): void
@@ -751,13 +764,20 @@ class ProcurementDocumentController extends Controller
             return;
         }
 
-        $valid = Invoice::whereKey($data['invoice_id'])
+        $invoice = Invoice::whereKey($data['invoice_id'])
             ->where('project_id', $data['project_id'])
-            ->exists();
+            ->first();
 
-        if (!$valid) {
+        if (!$invoice) {
             throw ValidationException::withMessages([
                 'invoice_id' => 'Invoice tidak terhubung dengan project yang dipilih.',
+            ]);
+        }
+
+        if ($data['type'] === 'delivery_note'
+            && ($invoice->status === 'cancelled' || !$invoice->goodsItems()->exists())) {
+            throw ValidationException::withMessages([
+                'invoice_id' => 'Pilih invoice aktif yang memiliki item berjenis Barang untuk membuat Surat Jalan.',
             ]);
         }
     }
@@ -790,7 +810,9 @@ class ProcurementDocumentController extends Controller
             ?? $invoice->created_at
             ?? now();
 
-        $data['document_date'] = $invoiceDate->toDateString();
+        if ($data['type'] !== 'delivery_note') {
+            $data['document_date'] = $invoiceDate->toDateString();
+        }
         $data['amount'] = $invoice->total_due;
         $data['provider_tax_status'] = $invoice->income_tax_scheme === 'umkm_final'
             ? 'umkm_final'

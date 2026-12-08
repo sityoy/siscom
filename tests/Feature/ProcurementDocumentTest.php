@@ -642,6 +642,89 @@ class ProcurementDocumentTest extends TestCase
         $this->get($edit)->assertOk()->assertSee('Ruang Lingkup Serah Terima');
     }
 
+    public function test_goods_invoice_generates_a_delivery_note_and_supplies_the_spj_documents(): void
+    {
+        [$admin, $project] = $this->createAdminAndProject();
+        $project->client->update(['address' => 'Alamat sekolah dari invoice']);
+        $invoice = $this->createProjectInvoice($project, '2026-12-01', 'INV-BARANG');
+        $invoice->update(['invoice_type' => 'general']);
+        $invoice->items()->create([
+            'description' => 'Lenovo ThinkPad A485',
+            'item_type' => 'goods',
+            'specification' => 'Ryzen 5 dan RAM 8 GB',
+            'qty' => 14,
+            'unit' => 'Unit',
+            'price' => 3000000,
+            'total' => 42000000,
+        ]);
+        $invoice->items()->create([
+            'description' => 'Jasa instalasi jaringan',
+            'item_type' => 'service',
+            'qty' => 1,
+            'unit' => 'Paket',
+            'price' => 500000,
+            'total' => 500000,
+        ]);
+
+        $this->actingAs($admin)->get(route('procurement-documents.packages'))
+            ->assertOk()->assertSee('Buat Surat Jalan');
+        $this->get(route('procurement-documents.packages.edit', $project))
+            ->assertOk()->assertSee('Rincian Invoice Acuan')->assertSee('Ryzen 5 dan RAM 8 GB');
+
+        $generate = route('procurement-documents.generate', $project);
+        $this->post($generate)->assertSessionHas('success');
+        $this->post($generate)->assertSessionHas('success');
+        $delivery = $project->procurementDocuments()->where('type', 'delivery_note')->sole();
+        $this->assertSame($invoice->id, $delivery->invoice_id);
+        $this->assertSame(today()->toDateString(), $delivery->document_date->toDateString());
+        $this->assertStringContainsString('/SJ/SIS/', $delivery->document_number);
+
+        $this->put(route('procurement-documents.update', $delivery), [
+            'project_id' => $project->id, 'invoice_id' => $invoice->id, 'type' => 'delivery_note',
+            'document_date' => '2026-12-09', 'delivery_address' => 'Gudang penerima',
+            'status' => 'ready', 'amount' => 0,
+        ])->assertSessionHasNoErrors();
+        $invoice->update(['invoice_date' => '2026-12-02']);
+        app(ProjectInvoiceSyncService::class)->syncProjectPackage($project);
+        $delivery->refresh();
+        $this->assertSame('2026-12-09', $delivery->document_date->toDateString());
+
+        $html = view('admin.procurement-documents._pdf-body', ['document' => $delivery, 'company' => null])->render();
+        $this->assertStringContainsString('Gudang penerima', $html);
+        $this->assertStringContainsString('INV-BARANG', $html);
+        $this->assertStringContainsString('14 Unit', $html);
+        $this->assertStringContainsString('Ryzen 5 dan RAM 8 GB', $html);
+        $this->assertStringNotContainsString('Jasa instalasi jaringan', $html);
+        $this->assertStringNotContainsString('Rp ', $html);
+
+        $quotation = $project->procurementDocuments()->where('type', 'quotation')->sole();
+        $this->get(route('procurement-documents.show', $quotation))->assertOk()
+            ->assertSee('Ryzen 5 dan RAM 8 GB')->assertSee('Jasa instalasi jaringan');
+        $this->get(route('procurement-documents.pdf', $delivery))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('procurement-documents.package', $project))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_delivery_note_requires_goods_on_an_active_invoice_from_the_selected_project(): void
+    {
+        [$admin, $project] = $this->createAdminAndProject();
+        $invoice = $this->createProjectInvoice($project, '2026-12-01', 'INV-JASA');
+        $invoice->items()->create([
+            'description' => 'Instalasi printer', 'item_type' => 'service', 'qty' => 1, 'price' => 500000, 'total' => 500000,
+        ]);
+
+        $this->actingAs($admin)->post(route('procurement-documents.generate', $project))->assertSessionHas('success');
+        $this->assertDatabaseMissing('procurement_documents', ['project_id' => $project->id, 'type' => 'delivery_note']);
+        $data = [
+            'project_id' => $project->id, 'invoice_id' => $invoice->id,
+            'type' => 'delivery_note', 'document_date' => '2026-12-08', 'status' => 'ready', 'amount' => 0,
+        ];
+        $this->post(route('procurement-documents.store'), $data)->assertSessionHasErrors('invoice_id');
+
+        $invoice->items()->firstOrFail()->update(['item_type' => 'goods']);
+        $invoice->update(['status' => 'cancelled']);
+        $this->post(route('procurement-documents.store'), $data)->assertSessionHasErrors('invoice_id');
+    }
+
     private function createAdminAndProject(bool $withClientUser = false): array
     {
         $adminRole = Role::create(['name' => 'super_admin']);

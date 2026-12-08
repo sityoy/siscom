@@ -1,4 +1,4 @@
-<h3 class="section-title h6 mt-3">Ruang Lingkup Serah Terima</h3>
+<h3 class="section-title h6 mt-3">{{ $heading ?? 'Ruang Lingkup Serah Terima' }}</h3>
 <div class="table-responsive">
     <table class="table table-sm detail-table">
         <thead>
@@ -25,7 +25,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="3">Belum ada item pada invoice.</td></tr>
+                <tr><td colspan="3">{{ $emptyMessage ?? 'Belum ada item pada invoice.' }}</td></tr>
             @endforelse
         </tbody>
     </table>
