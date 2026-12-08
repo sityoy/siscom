@@ -381,6 +381,7 @@ class InvoiceController extends Controller
                 'due_date' => 'required|date|after_or_equal:invoice_date',
                 'status' => 'required|in:unpaid,partial,paid,cancelled',
                 'vat_percent' => 'required|numeric|min:0|max:100',
+                'service_fee' => 'nullable|numeric|min:0',
                 'cashback' => 'nullable|numeric|min:0|max:20',
                 'invoice_type' => 'required|in:general,project,spj,renewal',
                 'client_signature_mode' => ['sometimes', 'required', 'string', Rule::in(array_keys(Invoice::CLIENT_SIGNATURE_MODES))],
@@ -405,7 +406,6 @@ class InvoiceController extends Controller
             $this->validateItemArrays($request);
             $companySignatureMode = $this->companySignatureMode($request, $invoice);
 
-            $previousProjectId = $invoice->project_id;
             $project = $request->filled('project_id')
                 ? Project::findOrFail($request->integer('project_id'))
                 : null;
@@ -454,7 +454,7 @@ class InvoiceController extends Controller
                 $subtotal + $vat + $serviceFee;
 
 
-            $invoice->fill([
+            $attributes = [
 
                 ...$this->recipientAttributes($request, $project),
 
@@ -507,30 +507,31 @@ class InvoiceController extends Controller
 
                 'status' => $request->status,
 
-                'paid_at' => $request->status === 'paid'
-                    ? ($invoice->paid_at ?? now())
-                    : null,
-
                 'notes' => $request->notes,
 
-            ]);
+            ];
 
-            DB::transaction(function () use ($invoice, $request, $previousProjectId): void {
-                if ($invoice->project_id && !$previousProjectId) {
-                    Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
-                    if ($invoice->standaloneProcurementDocuments()->exists() || $invoice->procurementPackage()->exists()) {
+            DB::transaction(function () use ($invoice, $request, $attributes): void {
+                $lockedInvoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+                $previousProjectId = $lockedInvoice->project_id;
+                if ($attributes['project_id'] && !$previousProjectId) {
+                    if ($lockedInvoice->standaloneProcurementDocuments()->exists() || $lockedInvoice->procurementPackage()->exists()) {
                         throw ValidationException::withMessages([
                             'project_id' => 'Invoice sudah menjadi sumber dokumen atau paket SPJ tanpa proyek.',
                         ]);
                     }
                 }
 
-                $invoice->save();
-                $invoice->items()->delete();
-                $this->storeItems($invoice, $request);
+                $lockedInvoice->fill($attributes);
+                $lockedInvoice->paid_at = $lockedInvoice->status === 'paid'
+                    ? ($lockedInvoice->paid_at ?? now())
+                    : null;
+                $lockedInvoice->save();
+                $lockedInvoice->items()->delete();
+                $this->storeItems($lockedInvoice, $request);
 
                 app(ProjectInvoiceSyncService::class)
-                    ->syncAfterInvoiceSaved($invoice->fresh('project'), $previousProjectId);
+                    ->syncAfterInvoiceSaved($lockedInvoice->fresh('project'), $previousProjectId);
             });
 
             return redirect()

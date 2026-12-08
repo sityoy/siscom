@@ -556,7 +556,7 @@
 
     <div class="card-body">
 
-        <canvas id="incomeChart"></canvas>
+        <canvas id="incomeChart" data-payments="{{ $monthlyPayments->toJson() }}"></canvas>
 
     </div>
 
@@ -568,79 +568,6 @@
 
 @section('js')
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-<script>
-
-const ctx =
-    document.getElementById('incomeChart');
-
-new Chart(ctx, {
-
-    type: 'bar',
-
-    data: {
-
-        labels: [
-
-            @foreach($monthlyPayments as $payment)
-
-                '{{ $payment->month }}',
-
-            @endforeach
-
-        ],
-
-        datasets: [{
-
-            label: 'Revenue',
-
-            data: [
-
-                @foreach($monthlyPayments as $payment)
-
-                    {{ $payment->total }},
-
-                @endforeach
-
-            ],
-
-            borderWidth: 1,
-
-            borderRadius: 10,
-
-        }]
-
-    },
-
-    options: {
-
-        responsive: true,
-
-        plugins: {
-
-            legend: {
-
-                display: false
-
-            }
-
-        },
-
-        scales: {
-
-            y: {
-
-                beginAtZero: true
-
-            }
-
-        }
-
-    }
-
-});
-
-</script>
+@vite('resources/js/dashboard-chart.js')
 
 @stop

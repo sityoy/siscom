@@ -23,7 +23,7 @@
                 'end_date' => old('end_date.'.$index),
             ];
         }
-    } elseif ($isEdit) {
+    } elseif ($isEdit && $invoice->items->isNotEmpty()) {
         foreach ($invoice->items as $item) {
             $items[] = [
                 'description' => $item->description,
@@ -40,12 +40,12 @@
         }
     } else {
         $items[] = [
-            'description' => $defaults['description'] ?? '',
-            'item_type' => $defaults['item_type'] ?? 'goods',
+            'description' => $invoice?->project?->title ?? $invoice?->type_label ?? ($defaults['description'] ?? ''),
+            'item_type' => $defaults['item_type'] ?? ($isEdit && $selectedType !== 'spj' ? 'service' : 'goods'),
             'specification' => $defaults['specification'] ?? '',
             'qty' => 1,
-            'unit' => $defaults['unit'] ?? 'Pcs',
-            'price' => $defaults['price'] ?? 0,
+            'unit' => $defaults['unit'] ?? ($isEdit && $selectedType !== 'spj' ? 'Paket' : 'Pcs'),
+            'price' => $invoice?->subtotal ?? ($defaults['price'] ?? 0),
             'duration' => $defaults['duration'] ?? 1,
             'duration_type' => $defaults['duration_type'] ?? 'Hari',
             'start_date' => $defaults['start_date'] ?? null,
@@ -245,7 +245,7 @@
                             </div>
                             <div class="col-md-3 mb-3">
                                 <label>Harga Satuan</label>
-                                <input type="number" name="price[]" class="form-control price" min="0" step="1" value="{{ \App\Support\Rupiah::input($item['price']) }}" required>
+                                <input type="number" name="price[]" class="form-control price" min="0" step="0.01" value="{{ \App\Support\Rupiah::input($item['price']) }}" required>
                             </div>
                             <div class="col-md-3 mb-3">
                                 <label>Total Item</label>
@@ -300,13 +300,13 @@
                     </div>
                     <div class="row">
                         <div class="col-md-4 mb-3"><label>PPN (%)</label><input type="number" name="vat_percent" id="vat-percent" class="form-control" min="0" max="100" step="0.01" value="{{ old('vat_percent', $invoice?->vat_percent ?? ($defaults['vat_percent'] ?? 0)) }}" @readonly(!$company->isPkp())></div>
-                        <div class="col-md-4 mb-3"><label>Biaya Layanan</label><input type="number" name="service_fee" id="service-fee" class="form-control" min="0" value="{{ old('service_fee', $invoice?->service_fee ?? ($defaults['service_fee'] ?? 0)) }}"></div>
-                        <div class="col-md-4 mb-3"><label>Cashback (%)</label><input type="number" name="cashback" id="cashback" class="form-control" min="0" max="20" value="{{ old('cashback', $invoice?->cashback ?? 0) }}"></div>
+                        <div class="col-md-4 mb-3"><label>Biaya Layanan</label><input type="number" name="service_fee" id="service-fee" class="form-control" min="0" step="0.01" value="{{ old('service_fee', $invoice?->service_fee ?? ($defaults['service_fee'] ?? 0)) }}"></div>
+                        <div class="col-md-4 mb-3"><label>Cashback (%)</label><input type="number" name="cashback" id="cashback" class="form-control" min="0" max="20" step="0.01" value="{{ old('cashback', $invoice?->cashback ?? 0) }}"></div>
                         <div class="col-md-4 mb-3">
                             <label>Denda Keterlambatan</label><input type="hidden" name="late_fee_active" value="0">
                             <div class="form-check mt-2"><input type="checkbox" name="late_fee_active" id="late-fee-active" class="form-check-input" value="1" @checked(old('late_fee_active', $invoice?->late_fee_active ?? ($defaults['late_fee_active'] ?? false)))><label class="form-check-label" for="late-fee-active">Aktifkan denda</label></div>
                         </div>
-                        <div class="col-md-4 mb-3"><label>Denda per 30 Hari</label><input type="number" name="late_fee_per_month" id="late-fee-per-month" class="form-control" min="0" step="1000" value="{{ \App\Support\Rupiah::input(old('late_fee_per_month', $invoice?->late_fee_per_month ?? ($defaults['late_fee_per_month'] ?? 100000))) }}"></div>
+                        <div class="col-md-4 mb-3"><label>Denda per 30 Hari</label><input type="number" name="late_fee_per_month" id="late-fee-per-month" class="form-control" min="0" step="0.01" value="{{ \App\Support\Rupiah::input(old('late_fee_per_month', $invoice?->late_fee_per_month ?? ($defaults['late_fee_per_month'] ?? 100000))) }}"></div>
                         <div class="col-md-4 mb-3">
                             <label for="status">Status</label><select name="status" id="status" class="form-control" required>
                                 @foreach(['unpaid' => 'Belum dibayar', 'partial' => 'Dibayar sebagian', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan'] as $value => $label)<option value="{{ $value }}" @selected(old('status', $invoice?->status ?? 'unpaid') === $value)>{{ $label }}</option>@endforeach
