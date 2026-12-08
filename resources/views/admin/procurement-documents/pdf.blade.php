@@ -53,8 +53,8 @@
     <table class="header">
         <tr>
             <td class="company" style="text-align:center;">
-                <h1>{{ $document->project->client->name }}</h1>
-                @if($document->project->client->address)<p>{{ $document->project->client->address }}</p>@endif
+                <h1>{{ $document->recipientName() }}</h1>
+                @if($document->recipientAddress())<p>{{ $document->recipientAddress() }}</p>@endif
                 <p>Dokumen sekolah — wajib diperiksa dan disahkan oleh pihak sekolah</p>
             </td>
         </tr>

@@ -156,6 +156,10 @@
                                     @if($invoice->handover_exists || $invoice->status !== 'cancelled')
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('invoices.handover.edit', $invoice) }}">Berita Acara (BAST)</a>
                                     @endif
+                                    @if($invoice->status !== 'cancelled')
+                                        <a class="btn btn-outline-primary btn-sm rounded-pill mb-1"
+                                           href="{{ $invoice->project_id ? route('procurement-documents.packages.edit', $invoice->project_id) : route('procurement-documents.invoice.settings', $invoice) }}">Paket SPJ</a>
+                                    @endif
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice->id) }}">
                                         @csrf
                                         @method('DELETE')

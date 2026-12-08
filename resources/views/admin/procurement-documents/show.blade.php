@@ -4,6 +4,7 @@
 
 @section('admin-content')
 @php
+    $package = $document->sourcePackage();
     $statusClasses = [
         'draft' => 'secondary',
         'ready' => 'info',
@@ -33,16 +34,16 @@
             <div class="card-body">
                 <dl class="row mb-0">
                     <dt class="col-sm-4">Client/Sekolah</dt>
-                    <dd class="col-sm-8">{{ $document->project->client->name }}</dd>
+                    <dd class="col-sm-8">{{ $document->recipientName() }}</dd>
 
                     <dt class="col-sm-4">Project</dt>
-                    <dd class="col-sm-8">{{ $document->project->title }}</dd>
+                    <dd class="col-sm-8">{{ $document->project?->title ?? 'Tanpa proyek' }}</dd>
 
                     <dt class="col-sm-4">Jenis Paket SPJ</dt>
                     <dd class="col-sm-8">
-                        {{ $document->project->procurementPackage?->type_label ?? 'SPJ Proyek SIS.COM' }}
-                        @if($document->project->procurementPackage?->package_type === 'third_party')
-                            <small class="d-block text-muted">Vendor: {{ $document->project->procurementPackage->vendor_name ?: '-' }}</small>
+                        {{ $package?->type_label ?? 'SPJ Proyek SIS.COM' }}
+                        @if($package?->package_type === 'third_party')
+                            <small class="d-block text-muted">Vendor: {{ $package->vendor_name ?: '-' }}</small>
                         @endif
                     </dd>
 
@@ -56,7 +57,7 @@
                     <dd class="col-sm-8 font-weight-bold text-success">Rp {{ number_format($document->amount, 0, ',', '.') }}</dd>
 
                     <dt class="col-sm-4">Invoice</dt>
-                    <dd class="col-sm-8">{{ $document->invoice?->invoice_number ?? '-' }}</dd>
+                    <dd class="col-sm-8">{{ $document->invoiceReference() ?? '-' }}</dd>
 
                     @if($document->type === 'delivery_note')
                         <dt class="col-sm-4">Alamat Pengiriman</dt>
@@ -108,7 +109,7 @@
                 @endif
             </div>
             <div class="card-footer d-flex flex-wrap justify-content-between">
-                <a href="{{ route('procurement-documents.index', ['project_id' => $document->project_id]) }}" class="btn btn-secondary mb-2">Kembali</a>
+                <a href="{{ route('procurement-documents.index', $document->project_id ? ['project_id' => $document->project_id] : ['invoice_id' => $document->invoice_id]) }}" class="btn btn-secondary mb-2">Kembali</a>
                 <div>
                     <a href="{{ route('procurement-documents.pdf', $document) }}" target="_blank" class="btn btn-danger mb-2">
                         <i class="fas fa-file-pdf mr-1"></i> Lihat PDF

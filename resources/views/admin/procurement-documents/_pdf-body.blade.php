@@ -2,10 +2,11 @@
     @include('admin.procurement-documents._delivery-note-body')
 @else
 @php
-    $client = $document->project->client;
+    $recipient = $document->recipientName() ?: 'Penerima';
+    $recipientAddress = $document->recipientAddress();
     $providerName = $company?->legal_name ?: ($company?->company_name ?: 'SIS.COM');
-    $subject = $document->subject ?: $document->project->title;
-    $package = $document->project->procurementPackage;
+    $subject = $document->subject ?: $document->sourceTitle();
+    $package = $document->sourcePackage();
     $indonesianTitles = [
         'principal' => 'Kepala Sekolah',
         'vice principal' => 'Wakil Kepala Sekolah',
@@ -41,9 +42,9 @@
 <table class="meta-table">
     <tr><td width="28%">Tanggal</td><td width="3%">:</td><td>{{ $document->document_date->locale('id')->translatedFormat('d F Y') }}</td></tr>
     <tr><td>Perihal</td><td>:</td><td>{{ $subject }}</td></tr>
-    <tr><td>Nama Sekolah/Client</td><td>:</td><td>{{ $client->name }}</td></tr>
-    @if($client->address)<tr><td>Alamat</td><td>:</td><td>{{ $client->address }}</td></tr>@endif
-    <tr><td>Project/Pekerjaan</td><td>:</td><td>{{ $document->project->title }}</td></tr>
+    <tr><td>Nama Sekolah/Client</td><td>:</td><td>{{ $recipient }}</td></tr>
+    @if($recipientAddress)<tr><td>Alamat</td><td>:</td><td>{{ $recipientAddress }}</td></tr>@endif
+    @if($document->project)<tr><td>Proyek</td><td>:</td><td>{{ $document->project->title }}</td></tr>@endif
     @if($package)
         <tr><td>Jenis Paket SPJ</td><td>:</td><td>{{ $package->type_label }}</td></tr>
         @if($package->package_type === 'third_party')
@@ -56,19 +57,19 @@
 @switch($document->type)
     @case('quotation')
         <p>Dengan hormat,</p>
-        <p>Sehubungan dengan kebutuhan {{ $client->name }}, bersama ini kami dari {{ $providerName }} menyampaikan penawaran untuk pekerjaan berikut:</p>
+        <p>Sehubungan dengan kebutuhan {{ $recipient }}, bersama ini kami dari {{ $providerName }} menyampaikan penawaran untuk pekerjaan berikut:</p>
         @break
 
     @case('negotiation_minutes')
-        <p>Pada tanggal {{ $document->document_date->locale('id')->translatedFormat('d F Y') }}, telah dilakukan pembahasan dan negosiasi antara {{ $client->name }} dan {{ $providerName }} mengenai pekerjaan berikut:</p>
+        <p>Pada tanggal {{ $document->document_date->locale('id')->translatedFormat('d F Y') }}, telah dilakukan pembahasan dan negosiasi antara {{ $recipient }} dan {{ $providerName }} mengenai pekerjaan berikut:</p>
         @break
 
     @case('purchase_order')
-        <p>Dokumen ini merupakan Surat Pesanan/Surat Perintah Kerja yang menjadi dasar pelaksanaan pekerjaan antara {{ $client->name }} sebagai Pihak Pertama dan {{ $providerName }} sebagai Pihak Kedua.</p>
+        <p>Dokumen ini merupakan Surat Pesanan/Surat Perintah Kerja yang menjadi dasar pelaksanaan pekerjaan antara {{ $recipient }} sebagai Pihak Pertama dan {{ $providerName }} sebagai Pihak Kedua.</p>
         @break
 
     @case('work_order')
-        <p>Melalui Surat Perintah Tugas ini, {{ $client->name }} memberikan penugasan kepada {{ $providerName }} untuk melaksanakan pekerjaan berikut sesuai ruang lingkup dan waktu yang telah disepakati.</p>
+        <p>Melalui Surat Perintah Tugas ini, {{ $recipient }} memberikan penugasan kepada {{ $providerName }} untuk melaksanakan pekerjaan berikut sesuai ruang lingkup dan waktu yang telah disepakati.</p>
         @break
 
     @case('work_report')
@@ -76,15 +77,19 @@
         @break
 
     @case('handover')
-        <p>Dokumen ini mencatat serah terima barang atau jasa dari {{ $providerName }} kepada {{ $client->name }} untuk diperiksa dan disahkan oleh kedua pihak.</p>
+        <p>Dokumen ini mencatat serah terima barang atau jasa dari {{ $providerName }} kepada {{ $recipient }} untuk diperiksa dan disahkan oleh kedua pihak.</p>
         @break
 
     @case('payment_request')
-        <p>Sehubungan dengan pelaksanaan pekerjaan berikut, kami mengajukan permohonan pembayaran kepada {{ $client->name }} sesuai nilai tagihan dan dokumen pendukung yang telah disampaikan.</p>
+        <p>Sehubungan dengan pelaksanaan pekerjaan berikut, kami mengajukan permohonan pembayaran kepada {{ $recipient }} sesuai nilai tagihan dan dokumen pendukung yang telah disampaikan.</p>
         @break
 
     @case('receipt')
-        <p>Sudah terima dari <strong>{{ $client->name }}</strong> pembayaran untuk pekerjaan berikut:</p>
+        @if($document->invoice && $document->invoice->status !== 'paid')
+            <p>Draf kwitansi untuk {{ $recipient }}. Pengesahan dilakukan setelah pembayaran diterima.</p>
+        @else
+            <p>Sudah terima dari <strong>{{ $recipient }}</strong> pembayaran untuk pekerjaan berikut:</p>
+        @endif
         @break
 @endswitch
 
@@ -95,8 +100,8 @@
     <tbody>
         <tr>
             <td>
-                <strong>{{ $document->project->title }}</strong>
-                @if($document->project->description)
+                <strong>{{ $document->sourceTitle() }}</strong>
+                @if($document->project?->description)
                     <div class="muted">{{ $document->project->description }}</div>
                 @endif
             </td>
@@ -113,8 +118,8 @@
     </p>
 @endif
 
-@if($document->invoice)
-    <p><strong>Invoice terkait:</strong> {{ $document->invoice->invoice_number }}</p>
+@if($document->invoiceReference())
+    <p><strong>Invoice terkait:</strong> {{ $document->invoiceReference() }}</p>
     @if(($invoiceItems = $document->invoiceLineItems()) !== null)
         @include('admin.invoice-handovers._scope', [
             'items' => $invoiceItems,
@@ -171,6 +176,6 @@
 @include('pdf.signatures', [
     'placeDate' => ($company?->city ?: 'Tangerang').', '.$document->document_date->locale('id')->translatedFormat('d F Y'),
     'issuer' => ['Dibuat oleh,', $providerSignerTitle, $document->provider_signer_name ?: $company?->director_name, $providerName],
-    'recipient' => ['Disetujui oleh,', $schoolSignerTitle, $document->school_signer_name, $client->signatureCompanyName()],
+    'recipient' => ['Disetujui oleh,', $schoolSignerTitle, $document->school_signer_name, $document->recipientSignatureName()],
 ])
 @endif
