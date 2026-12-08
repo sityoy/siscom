@@ -251,6 +251,88 @@ class AgreementTest extends TestCase
         $this->actingAs($owner)->get($show)->assertOk();
     }
 
+    public function test_laptop_invoice_prefills_procurement_document_without_truncating_its_scope(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::create(['name' => 'super_admin']));
+        $invoice = $this->createInvoice();
+        $models = [
+            'Apple MacBook Pro 13 inci 2022' => 1,
+            'Apple MacBook Pro 13 inci 2020' => 1,
+            'Lenovo A485 Layar 14 Inci' => 14,
+            'Lenovo E580 Layar 15,6 inci' => 2,
+            'Lenovo T440 Layar 14 inci' => 1,
+            'Lenovo L440 Layar 14 inci' => 1,
+            'Lenovo X260 Layar 12,6 inci' => 1,
+            'Lenovo X270 Layar 12,6 inci' => 1,
+            'Lenovo T470 Layar 14 inci' => 1,
+        ];
+
+        foreach ($models as $model => $quantity) {
+            $invoice->items()->create([
+                'description' => $model,
+                'specification' => str_repeat('Rincian pemeriksaan dan spesifikasi yang tercantum pada invoice. ', 5),
+                'item_type' => 'goods',
+                'qty' => $quantity,
+                'unit' => 'Unit',
+                'price' => 1000,
+                'total' => 1000 * $quantity,
+            ]);
+        }
+
+        $form = $this->actingAs($admin)->get(route('agreements.create', $invoice))
+            ->assertOk()->assertSee('Jenis barang terdeteksi')->assertSee('Pengadaan Laptop')
+            ->assertSee('14 Unit')->assertSee('Jatuh tempo pada')->assertDontSee('Jumlah Peserta CBT per Periode');
+        $draft = $form->viewData('agreement');
+        $this->assertGreaterThan(2400, mb_strlen($draft->scope));
+        $this->assertSame(9, substr_count($draft->scope, 'Laptop — '));
+        $this->assertStringContainsString('9. Laptop — Lenovo T470', $draft->scope);
+
+        $this->post(route('agreements.store', $invoice), array_replace($this->terms(), [
+            'title' => $draft->title,
+            'scope' => $draft->scope,
+            'payment_terms' => $draft->payment_terms,
+            'additional_terms' => $draft->additional_terms,
+            'details' => $draft->details,
+        ]))->assertSessionHasNoErrors()->assertRedirect();
+        $saved = Agreement::sole();
+        $this->assertSame($draft->scope, $saved->scope);
+        $this->get(route('agreements.pdf', $saved))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_ink_and_other_goods_are_labelled_by_item_and_general_template_can_be_selected(): void
+    {
+        $admin = User::factory()->create()->assignRole(Role::create(['name' => 'super_admin']));
+        $invoice = $this->createInvoice();
+        $invoice->update(['invoice_type' => 'general']);
+        foreach (['Tinta Epson 003 Black', 'Toner HP LaserJet 85A'] as $description) {
+            $invoice->items()->create([
+                'description' => $description, 'item_type' => 'goods', 'qty' => 1, 'price' => 1000, 'total' => 1000,
+            ]);
+        }
+
+        $url = route('agreements.create', $invoice);
+        $this->actingAs($admin)->get($url)->assertOk()->assertSee('Pengadaan Tinta dan Toner');
+        $this->get(route('agreements.create', ['invoice' => $invoice, 'template' => 'umum']))
+            ->assertOk()->assertSee('Kerja Sama Invoice Umum')->assertDontSee('Pengadaan Tinta dan Toner');
+
+        foreach ([
+            'Printer Inkjet Epson' => 'goods',
+            'Charger Laptop Lenovo' => 'goods',
+            'Kursi Kelas' => 'goods',
+            'Instalasi printer' => 'service',
+        ] as $description => $type) {
+            $invoice->items()->create([
+                'description' => $description, 'item_type' => $type, 'qty' => 1, 'price' => 1000, 'total' => 1000,
+            ]);
+        }
+
+        $this->get($url)->assertOk()->assertSee('Pengadaan Barang dan Jasa')
+            ->assertSee('Printer dan Pemindai — Printer Inkjet Epson')
+            ->assertSee('Aksesori dan Komponen — Charger Laptop Lenovo')
+            ->assertSee('Barang Lainnya — Kursi Kelas')
+            ->assertSee('Jasa — Instalasi printer');
+    }
+
     private function createInvoice(): Invoice
     {
         $client = Client::create([

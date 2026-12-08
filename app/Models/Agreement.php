@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Agreement extends Model
 {
+    public const MAX_SCOPE_LENGTH = 16000;
+
     public const CLAUSES = [
         'provider_obligations' => 'Hak dan Kewajiban Pihak Pertama',
         'client_obligations' => 'Hak dan Kewajiban Pihak Kedua',
