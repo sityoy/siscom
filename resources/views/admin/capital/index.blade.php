@@ -16,7 +16,7 @@
                 <option value="">Semua invoice dan pengeluaran umum</option>
                 @foreach($invoices as $invoice)
                     <option value="{{ $invoice->id }}" @selected((string) $invoiceId === (string) $invoice->id)>
-                        {{ $invoice->invoice_number }} — {{ $invoice->client?->name ?? 'Client' }}
+                        {{ $invoice->invoice_number }}{{ $invoice->recipientName() ? ' — '.$invoice->recipientName() : '' }}
                     </option>
                 @endforeach
             </select>
@@ -95,7 +95,7 @@
                                 <a href="{{ route('capital.index', ['invoice_id' => $balance['invoice']->id, 'month' => $month]) }}">
                                     {{ $balance['invoice']->invoice_number }}
                                 </a>
-                                <small class="d-block text-muted">{{ $balance['invoice']->client?->name ?? 'Client' }}</small>
+                                <small class="d-block text-muted">{{ $balance['invoice']->recipientName() }}</small>
                                 <a class="btn btn-sm btn-outline-primary mt-1" href="{{ route('salary.show', [$balance['invoice'], ...request()->only('month','invoice_id','invoice_page','page','per_page')]) }}">Pembagian gaji</a>
                             </td>
                             <td class="text-right text-nowrap">Rp {{ number_format((float) $balance['invoice']->grand_total, 0, ',', '.') }}</td>

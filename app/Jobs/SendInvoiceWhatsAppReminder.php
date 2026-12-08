@@ -65,6 +65,15 @@ class SendInvoiceWhatsAppReminder implements ShouldQueue
             return;
         }
 
+        if (! in_array($reminder->phone, $invoice->client?->whatsapp_numbers ?? [], true)) {
+            $reminder->update(['status' => 'skipped', 'error' => 'Nomor WhatsApp tidak terkait dengan client invoice saat ini.']);
+            if ($invoice->client) {
+                $this->dispatchNextReminder($reminder);
+            }
+
+            return;
+        }
+
         try {
             $pdfUrl = URL::temporarySignedRoute(
                 'invoice.whatsapp.pdf',

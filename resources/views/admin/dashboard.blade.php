@@ -284,7 +284,7 @@
 
                         <tr>
                             <td>{{ $invoice->invoice_number }}</td>
-                            <td>{{ $invoice->client->name ?? '-' }}</td>
+                            <td>{{ $invoice->recipientName() }}</td>
                             <td>{{ ucfirst($invoice->status) }}</td>
                             <td>
                                 Rp {{ number_format($invoice->total_due,0,',','.') }}

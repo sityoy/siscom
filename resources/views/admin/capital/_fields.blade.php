@@ -44,7 +44,7 @@
                 <option value="{{ $invoice->id }}"
                         @disabled($invoice->has_active_capital)
                         @selected(!$invoice->has_active_capital && (string) old('invoice_id', $invoiceId ?? null) === (string) $invoice->id)>
-                    {{ $invoice->invoice_number }} — {{ $invoice->client?->name ?? 'Client' }}{{ $invoice->has_active_capital ? ' (sudah tercatat)' : '' }}
+                    {{ $invoice->invoice_number }}{{ $invoice->recipientName() ? ' — '.$invoice->recipientName() : '' }}{{ $invoice->has_active_capital ? ' (sudah tercatat)' : '' }}
                 </option>
             @endforeach
         </select>

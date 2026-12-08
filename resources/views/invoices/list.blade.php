@@ -65,8 +65,8 @@
                             <small class="d-block text-muted">{{ ($invoice->invoice_date ?? $invoice->created_at)?->format('d M Y') ?? '—' }}</small>
                         </td>
                         <td>
-                            <strong>{{ $invoice->client?->name ?? '—' }}</strong>
-                            <small class="text-muted text-break d-block">{{ $invoice->client?->email }}</small>
+                            <strong>{{ $invoice->recipientName() }}</strong>
+                            <small class="text-muted text-break d-block">{{ $invoice->billingEmail() }}</small>
                         </td>
                         <td>
                             <span class="badge badge-{{ $types[$invoice->invoice_type][1] ?? 'secondary' }}">{{ $invoice->type_label }}</span>
@@ -150,7 +150,7 @@
                                 <a class="btn btn-outline-success btn-sm rounded-pill mb-1" href="{{ route($pdfRoute, ['invoice'=>$invoice->id, 'lang'=>'en']) }}">PDF English</a>
                                 @if($adminView)
                                     <a class="btn btn-warning btn-sm rounded-pill mb-1" href="{{ route('invoices.edit', $invoice->id) }}">Edit</a>
-                                    @if($invoice->status !== 'cancelled' || $invoice->agreement_exists)
+                                    @if($invoice->agreement_exists || ($invoice->status !== 'cancelled' && filled($invoice->recipientName())))
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('agreements.create', $invoice) }}">{{ $invoice->agreement_exists ? 'Lihat MoU' : 'Buat MoU' }}</a>
                                     @endif
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice->id) }}">

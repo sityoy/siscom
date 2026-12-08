@@ -175,12 +175,14 @@ class PaymentController extends Controller
                     }
                 } else {
                     Payment::create($data + ['recorded_settlement' => $recordSettlement]);
-                    Notification::create([
-                        'client_id' => $invoice->client_id,
-                        'title' => $recordSettlement ? 'Pelunasan Dicatat' : 'Pembayaran Baru',
-                        'message' => 'Pembayaran invoice '.$invoice->invoice_number.' sebesar Rp '
-                            .number_format($data['amount'], 0, ',', '.'),
-                    ]);
+                    if ($invoice->client_id !== null) {
+                        Notification::create([
+                            'client_id' => $invoice->client_id,
+                            'title' => $recordSettlement ? 'Pelunasan Dicatat' : 'Pembayaran Baru',
+                            'message' => 'Pembayaran invoice '.$invoice->invoice_number.' sebesar Rp '
+                                .number_format($data['amount'], 0, ',', '.'),
+                        ]);
+                    }
                 }
 
                 if (! $isSettlement) {

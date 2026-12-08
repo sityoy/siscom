@@ -23,7 +23,7 @@
                 @endif
             </dd>
             <dt class="col-sm-4">Client</dt>
-            <dd class="col-sm-8">{{ $agreement->client_name ?? $invoice->client->name }}</dd>
+            <dd class="col-sm-8">{{ $agreement->client_name ?? $invoice->recipientName() }}</dd>
             <dt class="col-sm-4">Nilai Bruto Referensi</dt>
             <dd class="col-sm-8">Rp {{ number_format((float) ($agreement->invoice_total ?? $invoice->grand_total), 0, ',', '.') }}</dd>
         </dl>

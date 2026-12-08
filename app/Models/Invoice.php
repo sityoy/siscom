@@ -39,6 +39,9 @@ class Invoice extends Model
     protected $fillable = [
 
         'client_id',
+        'manual_client_name',
+        'manual_client_address',
+        'manual_client_email',
 
         'project_id',
 
@@ -107,6 +110,26 @@ class Invoice extends Model
         'income_tax_withheld' => 'boolean',
         'income_tax_amount' => 'decimal:2',
     ];
+
+    public function recipientName(): ?string
+    {
+        return $this->client?->name ?? $this->manual_client_name;
+    }
+
+    public function billingName(): ?string
+    {
+        return $this->client?->signatureCompanyName() ?? $this->manual_client_name;
+    }
+
+    public function billingAddress(): ?string
+    {
+        return $this->client?->address ?? $this->manual_client_address;
+    }
+
+    public function billingEmail(): ?string
+    {
+        return $this->client?->email ?? $this->manual_client_email;
+    }
 
     public function clientSignatureMode(): string
     {

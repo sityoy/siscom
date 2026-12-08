@@ -56,7 +56,7 @@
 <p class="reference">{{ $receiptNumber }}</p>
 
 <table class="details">
-    <tr><th scope="row">Diterima dari</th><td>{{ $invoice->client->signatureCompanyName() }}</td></tr>
+    <tr><th scope="row">Diterima dari</th><td>{{ $invoice->billingName() }}</td></tr>
     <tr><th scope="row">Nomor invoice</th><td>{{ $invoice->invoice_number }}</td></tr>
     <tr><th scope="row">Tanggal pembayaran</th><td>{{ $paymentDate }}</td></tr>
     @if(filled($payment->payment_method))
