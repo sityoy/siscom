@@ -21,7 +21,7 @@
         @yield('client-content')
     </main>
 
-    <script src="{{ asset('js/siscom-ui.js') }}?v=20261202" defer></script>
+    <script src="{{ asset('js/siscom-ui.js') }}?v=20261208" defer></script>
 @stop
 
 @section('footer')
@@ -29,5 +29,5 @@
 @stop
 
 @section('css')
-    <link rel="stylesheet" href="{{ asset('css/siscom-theme.css') }}?v=20261202">
+    <link rel="stylesheet" href="{{ asset('css/siscom-theme.css') }}?v=20261208">
 @stop

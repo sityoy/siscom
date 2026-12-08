@@ -101,6 +101,11 @@ body {
     transform: translateX(2px);
 }
 
+.nav-sidebar .nav-link:focus-visible {
+    outline: 2px solid #7dd3fc;
+    outline-offset: -2px;
+}
+
 .nav-sidebar .nav-link.active {
     color: #fff !important;
     background: linear-gradient(135deg, #2563eb, #0ea5e9) !important;
@@ -392,6 +397,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
     max-width: 100%;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
+    scrollbar-color: var(--sis-muted) var(--sis-surface-soft);
 }
 
 .sis-page-content .table-responsive:focus-visible {
@@ -400,6 +406,16 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 }
 
 .sis-page-content .table :is(td, th) { overflow-wrap: anywhere; }
+.sis-table-hint {
+    margin: 0 0 .5rem;
+    color: var(--sis-muted);
+    font-size: .8125rem;
+}
+
+.sis-page-content .card-header { flex-wrap: wrap; }
+.sis-page-content .card-header > * { min-width: 0; max-width: 100%; }
+.sis-page-content .btn-group { flex-wrap: wrap; }
+.sis-page-content form[aria-busy="true"] [aria-disabled="true"] { cursor: progress; opacity: .7; }
 .proposal-actions { gap: .625rem; }
 
 @media screen and (max-width: 767.98px) {
@@ -411,7 +427,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
         gap: .5rem;
     }
     .sis-page-content .card-tools { float: none; max-width: 100%; margin-right: 0; }
-    .sis-page-content .table-responsive > .table { min-width: max(100%, 35rem); }
+    .sis-page-content .table-responsive > .table:has(thead th:nth-child(4)) { min-width: 35rem; }
     .sis-page-content .pagination { flex-wrap: wrap; row-gap: .25rem; }
 }
 

@@ -31,20 +31,35 @@
         });
     }
 
-    document.querySelectorAll('form').forEach(function (form) {
-        form.addEventListener('submit', function () {
-            if (!form.checkValidity() || form.dataset.noSubmitLock !== undefined) {
-                return;
-            }
+    const submittingForms = new Map();
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        const submitter = event.submitter;
+        const target = submitter?.getAttribute('formtarget') || form.target;
 
-            sessionStorage.setItem('siscom-scroll:' + location.pathname, String(window.scrollY));
+        if (event.defaultPrevented || form.dataset.noSubmitLock !== undefined || (target && target !== '_self')) {
+            return;
+        }
 
-            const button = form.querySelector('button[type="submit"]');
-            if (button && !button.disabled) {
-                button.disabled = true;
-                button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Memproses...';
-            }
+        if (submittingForms.has(form)) {
+            event.preventDefault();
+            return;
+        }
+
+        sessionStorage.setItem('siscom-scroll:' + location.pathname, String(window.scrollY));
+        if ((submitter?.getAttribute('formmethod') || form.method).toLowerCase() !== 'get') {
+            submittingForms.set(form, submitter);
+            form.setAttribute('aria-busy', 'true');
+            submitter?.setAttribute('aria-disabled', 'true');
+        }
+    });
+
+    window.addEventListener('pageshow', function () {
+        submittingForms.forEach(function (submitter, form) {
+            form.removeAttribute('aria-busy');
+            submitter?.removeAttribute('aria-disabled');
         });
+        submittingForms.clear();
     });
 
     const scrollKey = 'siscom-scroll:' + location.pathname;
@@ -56,11 +71,41 @@
         });
     }
 
-    document.querySelectorAll('.sis-page-content .table-responsive').forEach(function (region) {
-        const caption = region.querySelector('caption')?.textContent.trim();
-        region.setAttribute('tabindex', '0');
-        region.setAttribute('role', 'region');
-        region.setAttribute('aria-label', caption || 'Tabel data, dapat digulir ke samping');
+    document.querySelectorAll('.sis-page-content table.table').forEach(function (table) {
+        let region = table.closest('.table-responsive');
+        if (!region) {
+            region = document.createElement('div');
+            region.className = 'table-responsive';
+            table.before(region);
+            region.append(table);
+        }
+
+        const hint = document.createElement('p');
+        hint.className = 'sis-table-hint';
+        hint.textContent = 'Geser tabel untuk melihat kolom lainnya.';
+        hint.hidden = true;
+        region.before(hint);
+
+        function updateScrollRegion() {
+            const scrollable = region.scrollWidth > region.clientWidth + 1;
+            hint.hidden = !scrollable;
+            if (scrollable) {
+                region.setAttribute('tabindex', '0');
+                region.setAttribute('role', 'region');
+                region.setAttribute('aria-label', table.caption?.textContent.trim() || 'Tabel data, dapat digulir ke samping');
+            } else {
+                region.removeAttribute('tabindex');
+                region.removeAttribute('role');
+                region.removeAttribute('aria-label');
+            }
+        }
+
+        updateScrollRegion();
+        if (typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(updateScrollRegion);
+            observer.observe(region);
+            observer.observe(table);
+        }
     });
 
     const alertMessages = new Set();

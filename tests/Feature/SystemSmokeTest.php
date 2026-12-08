@@ -597,6 +597,53 @@ class SystemSmokeTest extends TestCase
         $this->assertSame('cancelled', $invoice->fresh()->status);
     }
 
+    public function test_paid_invoice_can_be_edited_with_its_original_payment(): void
+    {
+        $invoice = $this->invoice;
+        $price = 5000000.50;
+        $invoice->update([
+            'subtotal' => $price,
+            'grand_total' => $price,
+            'cashback' => 5.25,
+            'status' => 'paid',
+            'paid_at' => '2026-11-20',
+        ]);
+        $invoice->items()->firstOrFail()->update(['price' => $price, 'total' => $price]);
+        $this->payment->update(['amount' => $price, 'payment_date' => '2026-11-20']);
+
+        $this->actingAs($this->admin)->get(route('invoices.index'))
+            ->assertOk()->assertSee('Edit Invoice')->assertSee(route('invoices.edit', $invoice));
+        $edit = $this->get(route('invoices.edit', $invoice))
+            ->assertOk()->assertSee('Invoice ini sudah lunas dan tetap dapat diedit.');
+        $this->assertMatchesRegularExpression('/step="0.01" value="5000000\.50?"/', $edit->getContent());
+
+        $this->put(route('invoices.update', $invoice), [
+            'project_id' => $this->project->id,
+            'invoice_type' => 'project',
+            'invoice_number' => $invoice->invoice_number,
+            'invoice_date' => '2026-11-16',
+            'due_date' => '2026-11-30',
+            'status' => 'paid',
+            'vat_percent' => 0,
+            'cashback' => 5.25,
+            'notes' => 'Catatan invoice telah diperbarui.',
+            'description' => ['Rincian jasa setelah koreksi'],
+            'qty' => [1],
+            'item_type' => ['service'],
+            'price' => [$price],
+            'unit' => ['Paket'],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('invoices.index'));
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('2026-11-20', $invoice->paid_at->toDateString());
+        $this->assertSame('Catatan invoice telah diperbarui.', $invoice->notes);
+        $this->assertSame('Rincian jasa setelah koreksi', $invoice->items()->sole()->description);
+        $this->assertEquals($price, $invoice->grand_total);
+        $this->assertEquals($price, $this->payment->fresh()->amount);
+        $this->assertSame($this->payment->id, $invoice->payments()->sole()->id);
+    }
+
     public function test_legacy_invoice_backfill_only_restores_manual_invoices_without_current_totals(): void
     {
         $legacy = $this->client->invoices()->create(['invoice_number' => 'INV-OLD-MANUAL', 'status' => 'unpaid']);

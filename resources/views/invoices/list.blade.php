@@ -134,6 +134,7 @@
                         <td>
                             <div class="d-flex flex-column gap-2">
                                 @if($adminView)
+                                    <a class="btn btn-warning btn-sm rounded-pill mb-1" href="{{ route('invoices.edit', $invoice->id) }}">Edit Invoice</a>
                                     @php($paymentBlock = $invoice->paymentBlockReason($invoice->recordedPaymentsTotal()))
                                     @php($recordSettlement = $invoice->canRecordUnloggedSettlement())
                                     @if($paymentBlock === null || $recordSettlement)
@@ -149,7 +150,6 @@
                                 <a class="btn btn-success btn-sm rounded-pill mb-1" href="{{ route($pdfRoute, ['invoice'=>$invoice->id, 'lang'=>'id']) }}">PDF Indonesia</a>
                                 <a class="btn btn-outline-success btn-sm rounded-pill mb-1" href="{{ route($pdfRoute, ['invoice'=>$invoice->id, 'lang'=>'en']) }}">PDF English</a>
                                 @if($adminView)
-                                    <a class="btn btn-warning btn-sm rounded-pill mb-1" href="{{ route('invoices.edit', $invoice->id) }}">Edit</a>
                                     @if($invoice->agreement_exists || ($invoice->status !== 'cancelled' && filled($invoice->recipientName())))
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('agreements.create', $invoice) }}">{{ $invoice->agreement_exists ? 'Lihat MoU' : 'Buat MoU' }}</a>
                                     @endif
