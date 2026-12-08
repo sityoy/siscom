@@ -96,9 +96,10 @@ class ProjectInvoiceSyncService
     public function syncProjectPackage(Project $project): void
     {
         $invoice = $this->primaryInvoice($project);
+        $packageDocuments = $project->procurementDocuments()->where('type', '!=', 'delivery_note');
 
         if (!$invoice) {
-            $project->procurementDocuments()->update(['invoice_id' => null]);
+            $packageDocuments->update(['invoice_id' => null]);
 
             return;
         }
@@ -107,7 +108,7 @@ class ProjectInvoiceSyncService
             ?? $invoice->created_at
             ?? now();
 
-        $project->procurementDocuments()->update([
+        $packageDocuments->update([
             'invoice_id' => $invoice->id,
             'document_date' => $invoiceDate->toDateString(),
             'subject' => $project->title,

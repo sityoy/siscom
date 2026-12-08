@@ -30,7 +30,7 @@ class ProcurementDocumentController extends Controller
     public function pdf(ProcurementDocument $procurementDocument)
     {
         $this->authorizeDocument($procurementDocument);
-        $procurementDocument->load(['project.client', 'invoice']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client']);
 
         return Pdf::loadView('admin.procurement-documents.pdf', [
             'document' => $procurementDocument,

@@ -298,6 +298,11 @@ class Invoice extends Model
         );
     }
 
+    public function goodsItems(): HasMany
+    {
+        return $this->items()->where('item_type', 'goods');
+    }
+
     public function whatsappReminders()
     {
         return $this->hasMany(

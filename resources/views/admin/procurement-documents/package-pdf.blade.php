@@ -66,7 +66,8 @@
     <h2>{{ $project->title }}</h2>
     <div class="cover-box">
         <strong>{{ $project->client->name }}</strong><br><br>
-        Nilai Project: Rp {{ number_format($project->budget, 0, ',', '.') }}<br>
+        Invoice Acuan: {{ $packageInvoice->invoice_number }}<br>
+        Nilai Kontrak dari Invoice: Rp {{ number_format($packageInvoice->grand_total, 0, ',', '.') }}<br>
         Tanggal Invoice: {{ $packageDate->locale('id')->translatedFormat('d F Y') }}<br>
         Jenis Paket: {{ $procurementPackage?->type_label ?? 'SPJ Proyek SIS.COM' }}<br>
         @if($procurementPackage?->package_type === 'third_party')
@@ -128,17 +129,23 @@
     <h2 class="text-center">RINGKASAN INVOICE</h2>
     <table class="meta-table">
         <tr><td width="28%">Nomor Invoice</td><td width="3%">:</td><td>{{ $invoice->invoice_number }}</td></tr>
+        <tr><td>Penerima Invoice</td><td>:</td><td>{{ $invoice->billingName() ?: '—' }}</td></tr>
         <tr><td>Tanggal</td><td>:</td><td>{{ ($invoice->invoice_date ?? $invoice->created_at)->locale('id')->translatedFormat('d F Y') }}</td></tr>
         <tr><td>Jatuh Tempo</td><td>:</td><td>{{ $invoice->due_date?->locale('id')->translatedFormat('d F Y') ?? '-' }}</td></tr>
         <tr><td>Status</td><td>:</td><td>{{ $invoiceStatusLabels[$invoice->status] ?? strtoupper($invoice->status) }}</td></tr>
     </table>
     <table class="invoice-table">
-        <thead><tr><th>Uraian</th><th width="10%">Qty</th><th width="23%">Harga</th><th width="23%">Total</th></tr></thead>
+        <thead><tr><th>Uraian dan Spesifikasi</th><th width="16%">Jumlah/Satuan</th><th width="21%">Harga</th><th width="21%">Total</th></tr></thead>
         <tbody>
             @foreach($invoice->items as $item)
                 <tr>
-                    <td>{{ $item->description }}</td>
-                    <td class="text-center">{{ $item->qty }}</td>
+                    <td>
+                        <strong>{{ $item->description }}</strong>
+                        @foreach(array_slice($item->workDetails(), 1) as $detail)
+                            <div>{!! nl2br(e($detail)) !!}</div>
+                        @endforeach
+                    </td>
+                    <td class="text-center">{{ $item->qty }} {{ $item->unit }}</td>
                     <td class="text-right">Rp {{ number_format($item->price, 0, ',', '.') }}</td>
                     <td class="text-right">Rp {{ number_format($item->total, 0, ',', '.') }}</td>
                 </tr>
@@ -158,6 +165,11 @@
                 <tr><td colspan="3" class="text-right"><strong>Pembayaran Bersih</strong></td><td class="text-right"><strong>Rp {{ number_format($invoice->net_receivable, 0, ',', '.') }}</strong></td></tr>
             @else
                 <tr><td colspan="3" class="text-right"><strong>Total Tagihan</strong></td><td class="text-right"><strong>Rp {{ number_format($invoice->total_due, 0, ',', '.') }}</strong></td></tr>
+            @endif
+            @php($amountPaid = $invoice->recordedPaymentsTotal())
+            @if($amountPaid > 0)
+                <tr><td colspan="3" class="text-right">Pembayaran Tercatat</td><td class="text-right">Rp {{ number_format($amountPaid, 0, ',', '.') }}</td></tr>
+                <tr><td colspan="3" class="text-right"><strong>Sisa Tagihan</strong></td><td class="text-right"><strong>Rp {{ number_format($invoice->outstandingBalance($amountPaid), 0, ',', '.') }}</strong></td></tr>
             @endif
         </tbody>
     </table>

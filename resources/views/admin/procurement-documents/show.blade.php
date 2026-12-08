@@ -58,6 +58,11 @@
                     <dt class="col-sm-4">Invoice</dt>
                     <dd class="col-sm-8">{{ $document->invoice?->invoice_number ?? '-' }}</dd>
 
+                    @if($document->type === 'delivery_note')
+                        <dt class="col-sm-4">Alamat Pengiriman</dt>
+                        <dd class="col-sm-8">{{ $document->deliveryAddress() ?: '-' }}</dd>
+                    @endif
+
                     <dt class="col-sm-4">Sumber Dana</dt>
                     <dd class="col-sm-8">{{ $document->funding_source ?: '-' }}</dd>
 
@@ -81,9 +86,13 @@
                     </dd>
                 </dl>
 
-                @if($document->type === 'handover' && $document->invoice)
+                @if(($invoiceItems = $document->invoiceLineItems()) !== null)
                     <hr>
-                    @include('admin.invoice-handovers._scope', ['items' => $document->invoice->items])
+                    @include('admin.invoice-handovers._scope', [
+                        'items' => $invoiceItems,
+                        'heading' => $document->invoiceItemHeading(),
+                        'emptyMessage' => $document->type === 'delivery_note' ? 'Belum ada barang pada invoice.' : null,
+                    ])
                 @endif
 
                 @if($document->terms)

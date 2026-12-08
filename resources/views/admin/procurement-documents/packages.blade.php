@@ -38,9 +38,12 @@
 <div class="row">
     @forelse($projects as $project)
         @php
-            $documentCount = $project->procurementDocuments->pluck('type')->unique()->count();
-            $percentage = min(100, (int) round(($documentCount / $requiredDocumentCount) * 100));
             $invoice = $project->invoices->first();
+            $deliveryNote = $project->procurementDocuments->firstWhere('type', 'delivery_note');
+            $packageTypes = \App\Models\ProcurementDocument::packageTypes((bool) $invoice->goods_items_exists || $deliveryNote !== null);
+            $requiredDocumentCount = count($packageTypes);
+            $documentCount = $project->procurementDocuments->pluck('type')->unique()->intersect(array_keys($packageTypes))->count();
+            $percentage = (int) round(($documentCount / $requiredDocumentCount) * 100);
             $package = $project->procurementPackage;
         @endphp
 
@@ -109,7 +112,7 @@
                     </div>
 
                     <div class="mb-3">
-                        @foreach(\App\Models\ProcurementDocument::TYPES as $type => $label)
+                        @foreach($packageTypes as $type => $label)
                             @php($available = $project->procurementDocuments->contains('type', $type))
                             <span class="badge badge-{{ $available ? 'success' : 'light' }} border mr-1 mb-1 p-2">
                                 <i class="fas fa-{{ $available ? 'check' : 'minus' }} mr-1"></i>{{ $label }}
@@ -134,6 +137,17 @@
                                 <i class="fas fa-magic mr-1"></i> {{ $documentCount ? 'Lengkapi Paket' : 'Buat Paket' }}
                             </button>
                         </form>
+
+                        @if($deliveryNote)
+                            <a href="{{ route('procurement-documents.show', $deliveryNote) }}" class="btn btn-outline-info mr-2 mb-2">
+                                <i class="fas fa-truck mr-1"></i> Surat Jalan
+                            </a>
+                        @elseif($invoice->goods_items_exists)
+                            <a href="{{ route('procurement-documents.create', ['type' => 'delivery_note', 'project_id' => $project->id, 'invoice_id' => $invoice->id]) }}"
+                               class="btn btn-outline-info mr-2 mb-2">
+                                <i class="fas fa-truck mr-1"></i> Buat Surat Jalan
+                            </a>
+                        @endif
 
                         @if($documentCount > 0)
                             <a href="{{ route('procurement-documents.package', $project) }}"

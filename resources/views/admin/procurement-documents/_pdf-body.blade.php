@@ -1,3 +1,6 @@
+@if($document->type === 'delivery_note')
+    @include('admin.procurement-documents._delivery-note-body')
+@else
 @php
     $client = $document->project->client;
     $providerName = $company?->legal_name ?: ($company?->company_name ?: 'SIS.COM');
@@ -112,8 +115,11 @@
 
 @if($document->invoice)
     <p><strong>Invoice terkait:</strong> {{ $document->invoice->invoice_number }}</p>
-    @if($document->type === 'handover')
-        @include('admin.invoice-handovers._scope', ['items' => $document->invoice->items])
+    @if(($invoiceItems = $document->invoiceLineItems()) !== null)
+        @include('admin.invoice-handovers._scope', [
+            'items' => $invoiceItems,
+            'heading' => $document->invoiceItemHeading(),
+        ])
     @endif
 @endif
 
@@ -167,3 +173,4 @@
     'issuer' => ['Dibuat oleh,', $providerSignerTitle, $document->provider_signer_name ?: $company?->director_name, $providerName],
     'recipient' => ['Disetujui oleh,', $schoolSignerTitle, $document->school_signer_name, $client->signatureCompanyName()],
 ])
+@endif
