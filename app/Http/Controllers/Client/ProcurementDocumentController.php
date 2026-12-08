@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminNotification;
 use App\Models\CompanySetting;
 use App\Models\ProcurementDocument;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -32,7 +32,7 @@ class ProcurementDocumentController extends Controller
         $this->authorizeDocument($procurementDocument);
         $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client']);
 
-        return Pdf::loadView('admin.procurement-documents.pdf', [
+        return NumberedPdf::loadView('admin.procurement-documents.pdf', [
             'document' => $procurementDocument,
             'company' => CompanySetting::first(),
         ])->setPaper('a4')->stream(

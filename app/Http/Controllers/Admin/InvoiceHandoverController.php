@@ -8,7 +8,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceHandover;
 use App\Services\ProjectInvoiceSyncService;
 use App\Support\JobTitleTranslator;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -108,7 +108,7 @@ class InvoiceHandoverController extends Controller
         abort_unless($invoice->handover, 404);
         $handover = $invoice->handover;
 
-        return Pdf::loadView('admin.invoice-handovers.pdf', [
+        return NumberedPdf::loadView('admin.invoice-handovers.pdf', [
             'invoice' => $invoice,
             'handover' => $handover,
             'company' => CompanySetting::first(),

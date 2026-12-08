@@ -12,7 +12,7 @@ use App\Services\InvoiceApprovalArtwork;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use App\Http\Controllers\Controller;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use App\Models\Notification;
 use App\Models\CompanySetting;
 use App\Services\ProjectInvoiceSyncService;
@@ -577,7 +577,7 @@ class InvoiceController extends Controller
         $company = CompanySetting::first();
         $language = $this->invoiceLanguage($request);
 
-        $pdf = Pdf::loadView(
+        $pdf = NumberedPdf::loadView(
             'admin.invoices.pdf',
             compact('invoice', 'company', 'language')
 
@@ -599,7 +599,7 @@ class InvoiceController extends Controller
         $company = CompanySetting::first();
         $language = $this->invoiceLanguage($request);
 
-        $pdf = Pdf::loadView(
+        $pdf = NumberedPdf::loadView(
             'admin.invoices.pdf',
             compact('invoice', 'company', 'language')
         );

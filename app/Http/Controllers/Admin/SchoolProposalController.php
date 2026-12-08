@@ -11,7 +11,7 @@ use App\Services\ProposalWordDocument;
 use App\Support\SchoolCbtPricing;
 use BaconQrCode\Renderer\GDLibRenderer;
 use BaconQrCode\Writer;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\URL;
@@ -137,7 +137,7 @@ class SchoolProposalController extends Controller
                 'Cache-Control' => 'private, no-store',
             ]);
         }
-        $pdf = Pdf::loadView('admin.school-registrations.proposal-pdf', $document)->setPaper('a4');
+        $pdf = NumberedPdf::loadView('admin.school-registrations.proposal-pdf', $document)->setPaper('a4');
 
         return $output === 'print' ? $pdf->stream($filename.'.pdf') : $pdf->download($filename.'.pdf');
     }
