@@ -30,10 +30,27 @@
 
         @unless($agreement->exists)
             <div class="mb-3">
-                <span class="mr-2">Format draf</span>
-                <a href="{{ route('agreements.create', $invoice) }}" class="btn btn-sm {{ $cbtTemplate ? 'btn-outline-primary' : 'btn-primary' }}">Umum</a>
-                <a href="{{ route('agreements.create', ['invoice' => $invoice, 'template' => 'cbt']) }}" class="btn btn-sm {{ $cbtTemplate ? 'btn-primary' : 'btn-outline-primary' }}">Template CBT</a>
-                @if($cbtTemplate)
+                <div class="d-flex align-items-center flex-wrap" aria-label="Format draf">
+                    <span class="mr-2 mb-1">Format draf</span>
+                    @php($templates = ['umum' => 'Umum', 'cbt' => 'Template CBT'])
+                    @if($goodsCategories->isNotEmpty())
+                        @php($templates = ['pengadaan' => 'Pengadaan Barang'] + $templates)
+                    @endif
+                    @foreach($templates as $key => $label)
+                        <a href="{{ route('agreements.create', ['invoice' => $invoice, 'template' => $key]) }}"
+                           class="btn btn-sm mr-1 mb-1 {{ $template === $key ? 'btn-primary' : 'btn-outline-primary' }}"
+                           @if($template === $key) aria-current="page" @endif>{{ $label }}</a>
+                    @endforeach
+                </div>
+                @if($goodsCategories->isNotEmpty())
+                    <div class="mt-1">
+                        <span class="small text-muted mr-1">Jenis barang terdeteksi</span>
+                        @foreach($goodsCategories as $category)
+                            <span class="badge badge-info mr-1 mb-1">{{ $category }}</span>
+                        @endforeach
+                    </div>
+                @endif
+                @if($template === 'cbt')
                     <small class="d-block text-muted mt-1">Isi jumlah peserta untuk menghitung biaya per periode. Periksa ketentuan dan rekening sebelum menyimpan.</small>
                 @endif
             </div>
@@ -62,29 +79,31 @@
                         <input id="mou-city" name="city" class="form-control" maxlength="100" required value="{{ old('city', $agreement->city) }}">
                     </div>
                 </div>
-                @foreach(['scope' => ['Ruang Lingkup', 2400], 'payment_terms' => ['Ketentuan Pembayaran', 1600], 'additional_terms' => ['Ketentuan Tambahan (opsional)', 2400]] as $field => [$label, $limit])
+                @foreach(['scope' => ['Ruang Lingkup', \App\Models\Agreement::MAX_SCOPE_LENGTH], 'payment_terms' => ['Ketentuan Pembayaran', 1600], 'additional_terms' => ['Ketentuan Tambahan (opsional)', 2400]] as $field => [$label, $limit])
                     <div class="form-group">
                         <label for="mou-{{ $field }}">{{ $label }}</label>
-                        <textarea id="mou-{{ $field }}" name="{{ $field }}" class="form-control" rows="4" maxlength="{{ $limit }}"
+                        <textarea id="mou-{{ $field }}" name="{{ $field }}" class="form-control" rows="{{ $field === 'scope' ? 9 : 4 }}" maxlength="{{ $limit }}"
                                   @required($field !== 'additional_terms')>{{ old($field, $agreement->{$field}) }}</textarea>
                         @if($field === 'scope' && !$agreement->exists)
-                            <small class="form-text text-muted">Periksa ringkasan item invoice dan lengkapi rincian layanan yang disepakati.</small>
+                            <small class="form-text text-muted">Uraian, jumlah, satuan, dan spesifikasi diambil dari invoice. Periksa rincian sebelum menyimpan.</small>
                         @endif
                     </div>
                 @endforeach
-                <div class="form-row">
-                    <div class="form-group col-md-6">
-                        <label for="mou-student-count">Jumlah Peserta CBT per Periode</label>
-                        <input type="number" name="details[student_count]" id="mou-student-count" class="form-control" min="1" max="1000000"
-                               value="{{ old('details.student_count', $agreement->details['student_count'] ?? null) }}">
+                @if(($template ?? null) !== 'pengadaan')
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="mou-student-count">Jumlah Peserta CBT per Periode</label>
+                            <input type="number" name="details[student_count]" id="mou-student-count" class="form-control" min="1" max="1000000"
+                                   value="{{ old('details.student_count', $agreement->details['student_count'] ?? null) }}">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="mou-student-rate">Tarif per Siswa (Rp)</label>
+                            <input type="number" name="details[fee_per_student]" id="mou-student-rate" class="form-control" min="1" max="1000000000"
+                                   value="{{ \App\Support\Rupiah::input(old('details.fee_per_student', $agreement->details['fee_per_student'] ?? null)) }}">
+                        </div>
                     </div>
-                    <div class="form-group col-md-6">
-                        <label for="mou-student-rate">Tarif per Siswa (Rp)</label>
-                        <input type="number" name="details[fee_per_student]" id="mou-student-rate" class="form-control" min="1" max="1000000000"
-                               value="{{ \App\Support\Rupiah::input(old('details.fee_per_student', $agreement->details['fee_per_student'] ?? null)) }}">
-                    </div>
-                </div>
-                <p class="small text-muted">Isi kedua kolom untuk mencantumkan biaya CBT per periode, lalu cocokkan hasilnya dengan invoice sumber di PDF draf. Kosongkan keduanya jika tarif per siswa tidak berlaku.</p>
+                    <p class="small text-muted">Isi kedua kolom untuk mencantumkan biaya CBT per periode, lalu cocokkan hasilnya dengan invoice sumber di PDF draf. Kosongkan keduanya jika tarif per siswa tidak berlaku.</p>
+                @endif
 
                 <h3 class="h5 mt-4">Pasal Kerja Sama</h3>
                 @foreach(\App\Models\Agreement::CLAUSES as $key => $label)

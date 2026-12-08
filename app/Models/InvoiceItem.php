@@ -48,6 +48,29 @@ class InvoiceItem extends Model
 
     ];
 
+    public function goodsCategory(): ?string
+    {
+        if ($this->item_type !== 'goods') {
+            return null;
+        }
+
+        // Classify the product name so references in specifications do not override the item itself.
+        $name = trim($this->description);
+        $accessories = 'charger|adaptor|adapter|baterai|battery|tas|sleeve|mouse|keyboard|kabel|headset|dock|ram|ssd|hdd';
+
+        return match (true) {
+            preg_match('/^(?:original\s+|ori\s+)?(?:'.$accessories.')\b/i', $name) === 1 => 'Aksesori dan Komponen',
+            preg_match('/^(?:printer|scanner)\b/i', $name) === 1 => 'Printer dan Pemindai',
+            preg_match('/\b(?:tinta|toner|ink|cartridge)\b/i', $name) === 1 => 'Tinta dan Toner',
+            preg_match('/\b(?:laptop|notebook|macbook|chromebook|thinkpad|ideapad|latitude|vivobook|zenbook|elitebook|probook)\b|\blenovo\s+[a-z]\d{3,4}\b/i', $name) === 1 => 'Laptop',
+            preg_match('/\b(?:printer|scanner|epson ecotank|canon pixma|hp laserjet|brother dcp)\b/i', $name) === 1 => 'Printer dan Pemindai',
+            preg_match('/\b(?:monitor|desktop|komputer|pc|imac)\b/i', $name) === 1 => 'Komputer dan Monitor',
+            preg_match('/\b(?:router|switch|mikrotik|access point|repeater|modem)\b/i', $name) === 1 => 'Perangkat Jaringan',
+            preg_match('/\b(?:'.$accessories.')\b/i', $name) === 1 => 'Aksesori dan Komponen',
+            default => 'Barang Lainnya',
+        };
+    }
+
     public function workDetails(): array
     {
         $details = [trim($this->qty.' '.$this->unit)];

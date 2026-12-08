@@ -12,7 +12,12 @@
             @forelse($items as $item)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td>{{ $item->description }}</td>
+                    <td>
+                        @if($category = $item->goodsCategory())
+                            <div><strong>{{ $category }}</strong></div>
+                        @endif
+                        {{ $item->description }}
+                    </td>
                     <td>
                         @foreach($item->workDetails() as $detail)
                             <div>{!! nl2br(e($detail)) !!}</div>

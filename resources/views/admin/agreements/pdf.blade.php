@@ -22,6 +22,8 @@
         .meta td:first-child { width: 38%; background: #eff6ff; }
         h2 { font-size: 11pt; margin: 12px 0 4px; color: #17498f; page-break-after: avoid; }
         .details { margin: 0; overflow-wrap: break-word; }
+        .scope-paragraph { margin-bottom: 5pt; }
+        .scope-item-title { font-weight: bold; page-break-after: avoid; }
         .signatures { width: 100%; table-layout: fixed; text-align: center; border-collapse: collapse; margin-top: 22px; page-break-inside: avoid; }
         .signatures td { width: 50%; padding: 0 8px; vertical-align: top; overflow-wrap: break-word; }
         .signature-space { height: 43px; }
@@ -61,7 +63,20 @@
 
     @foreach($agreement->articles() as $heading => $body)
         <h2>{{ $agreement->details ? 'Pasal ' : '' }}{{ $loop->iteration }}. {{ $heading }}</h2>
-        <p class="details">{!! nl2br(e($body)) !!}</p>
+        @if($heading === 'Ruang Lingkup')
+            @php($scopeText = str_replace(["\r\n", "\r"], "\n", $body))
+            @foreach(preg_split('/\n[ \t]*\n+/', $scopeText) as $paragraph)
+                @php([$firstLine, $description] = array_pad(explode("\n", $paragraph, 2), 2, null))
+                @if($description && preg_match('/^\d+\.\h/u', $firstLine))
+                    <div class="details scope-item-title">{{ $firstLine }}</div>
+                    <p class="details scope-paragraph">{!! nl2br(e($description)) !!}</p>
+                @else
+                    <p class="details scope-paragraph">{!! nl2br(e($paragraph)) !!}</p>
+                @endif
+            @endforeach
+        @else
+            <p class="details">{!! nl2br(e($body)) !!}</p>
+        @endif
     @endforeach
 
     <table class="signatures">

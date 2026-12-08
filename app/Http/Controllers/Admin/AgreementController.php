@@ -43,17 +43,65 @@ class AgreementController extends Controller
         $invoice->load(['client', 'project', 'items']);
         $company = CompanySetting::first();
         $today = today()->toDateString();
-        $cbt = $request->query('template') === 'cbt';
-        $scope = $invoice->items
-            ->map(fn ($item) => $item->description.' — '.implode(' · ', $item->workDetails()))
-            ->implode("\n");
+        $categoriesByItem = $invoice->items
+            ->mapWithKeys(fn ($item) => [$item->id => $item->goodsCategory()])
+            ->filter();
+        $categories = $categoriesByItem->unique()->values();
+        $requestedTemplate = $request->query('template');
+        $template = match (true) {
+            $requestedTemplate === 'cbt' => 'cbt',
+            $requestedTemplate === 'umum', $categories->isEmpty() => 'umum',
+            default => 'pengadaan',
+        };
+
+        $cbt = $template === 'cbt';
+        $procurement = $template === 'pengadaan';
+        $title = 'Kerja Sama '.($invoice->project?->title ?: $invoice->type_label);
+        $scope = $invoice->items->values()
+            ->map(function ($item, int $index) use ($procurement, $categoriesByItem) {
+                $details = implode(' · ', $item->workDetails());
+                if (!$procurement) {
+                    return $item->description.' — '.$details;
+                }
+
+                $category = $categoriesByItem->get($item->id, $item->type_label);
+
+                return ($index + 1).'. '.$category.' — '.$item->description."\n".$details;
+            })
+            ->implode($procurement ? "\n\n" : "\n");
+
         $details = [
             'provider_address' => $company?->company_address,
             'client_address' => $invoice->billingAddress(),
         ];
         $paymentTerms = null;
+        $additionalTerms = null;
+
+        if ($procurement) {
+            $mixed = $categoriesByItem->count() !== $invoice->items->count();
+            $title = match (true) {
+                $mixed => 'Pengadaan Barang dan Jasa',
+                $categories->count() === 1 && $categories->first() !== 'Barang Lainnya' => 'Pengadaan '.$categories->first(),
+                default => 'Pengadaan Barang',
+            };
+            $scope = 'Rincian pengadaan mengikuti invoice '.$invoice->invoice_number.".\n\n".$scope;
+            $paymentTerms = 'Nilai, status, dan ketentuan pembayaran mengacu pada invoice '.$invoice->invoice_number.'.';
+            if ($invoice->due_date) {
+                $paymentTerms .= ' Jatuh tempo pada '.$invoice->due_date->locale('id')->translatedFormat('d F Y').'.';
+            }
+            $details += [
+                'provider_obligations' => 'Pihak Pertama menyediakan barang sesuai jenis, jumlah, dan spesifikasi pada invoice. Waktu, lokasi, dan cara penyerahan mengikuti kesepakatan kedua pihak.',
+                'client_obligations' => 'Pihak Kedua memeriksa jumlah, spesifikasi, dan kondisi barang saat diterima, mencatat ketidaksesuaian jika ada, serta memenuhi ketentuan pembayaran.',
+            ];
+            if ($mixed) {
+                $details['provider_obligations'] .= ' Pekerjaan jasa mengikuti rincian dan jadwal yang disepakati.';
+            }
+            $additionalTerms = 'Hasil pemeriksaan dan penyerahan dapat dicatat dalam Berita Acara Serah Terima (BAST). Perubahan spesifikasi, jumlah, atau jadwal disepakati oleh kedua pihak.';
+        }
 
         if ($cbt) {
+            $title = 'Kerja Sama Sistem Ujian Online (CBT)';
+            $additionalTerms = 'Perubahan ruang lingkup, biaya, dan jadwal dituangkan dalam kesepakatan tertulis kedua pihak.';
             $scope = "Penggunaan platform Computer Based Test (CBT) untuk satu periode ujian sesuai jadwal dan ruang lingkup yang disepakati.\n\n".$scope;
             $details += [
                 'fee_per_student' => 15000,
@@ -76,14 +124,15 @@ class AgreementController extends Controller
 
         return view('admin.agreements.form', [
             'invoice' => $invoice,
-            'cbtTemplate' => $cbt,
+            'template' => $template,
+            'goodsCategories' => $categories,
             'agreement' => new Agreement([
-                'title' => $cbt ? 'Kerja Sama Sistem Ujian Online (CBT)' : Str::limit('Kerja Sama '.($invoice->project?->title ?: $invoice->type_label), 180, ''),
+                'title' => Str::limit($title, 180, ''),
                 'document_date' => $today,
                 'city' => $company?->city ?: 'Tangerang',
-                'scope' => Str::limit(trim($scope), 2200),
+                'scope' => trim($scope),
                 'payment_terms' => $paymentTerms,
-                'additional_terms' => $cbt ? 'Perubahan ruang lingkup, biaya, dan jadwal dituangkan dalam kesepakatan tertulis kedua pihak.' : null,
+                'additional_terms' => $additionalTerms,
                 'details' => $details,
                 'provider_signer' => $company?->director_name,
                 'provider_title' => JobTitleTranslator::translate($company?->director_title, 'id'),
@@ -221,7 +270,7 @@ class AgreementController extends Controller
             'starts_on' => ['required', 'date_format:Y-m-d'],
             'ends_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'city' => ['required', 'string', 'max:100'],
-            'scope' => ['required', 'string', 'max:2400'],
+            'scope' => ['required', 'string', 'max:'.Agreement::MAX_SCOPE_LENGTH],
             'payment_terms' => ['required', 'string', 'max:1600'],
             'additional_terms' => ['nullable', 'string', 'max:2400'],
             'provider_signer' => ['required', 'string', 'max:150'],
