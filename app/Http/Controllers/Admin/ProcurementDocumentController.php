@@ -10,7 +10,7 @@ use App\Models\ProcurementDocument;
 use App\Models\ProcurementPackage;
 use App\Models\ProcurementPackageFile;
 use App\Models\Project;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
@@ -503,7 +503,7 @@ class ProcurementDocumentController extends Controller
         $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client', 'invoice.procurementPackage']);
         $company = CompanySetting::first();
 
-        return Pdf::loadView('admin.procurement-documents.pdf', [
+        return NumberedPdf::loadView('admin.procurement-documents.pdf', [
             'document' => $procurementDocument,
             'company' => $company,
         ])->setPaper('a4')->stream(
@@ -563,7 +563,7 @@ class ProcurementDocumentController extends Controller
             }
         }
 
-        return Pdf::loadView('admin.procurement-documents.package-pdf', [
+        return NumberedPdf::loadView('admin.procurement-documents.package-pdf', [
             'company' => CompanySetting::first(),
             'packageTitle' => $packageTitle,
             'recipient' => $recipient,

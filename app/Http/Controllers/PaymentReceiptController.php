@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CompanySetting;
 use App\Models\Payment;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -31,7 +31,7 @@ class PaymentReceiptController extends Controller
         $company = CompanySetting::first();
         $receiptNumber = 'NP-'.str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT);
 
-        return Pdf::loadView('payments.receipt', compact('payment', 'company', 'receiptNumber'))
+        return NumberedPdf::loadView('payments.receipt', compact('payment', 'company', 'receiptNumber'))
             ->setPaper('a5')
             ->download("nota-pembayaran-{$receiptNumber}.pdf");
     }

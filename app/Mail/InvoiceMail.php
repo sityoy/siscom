@@ -6,7 +6,7 @@ use App\Models\Invoice;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use App\Models\CompanySetting;
 
 class InvoiceMail extends Mailable
@@ -27,7 +27,7 @@ class InvoiceMail extends Mailable
         $this->invoice->loadMissing(['client.user', 'project', 'items']);
         $company = CompanySetting::first();
 
-        $pdf = Pdf::loadView(
+        $pdf = NumberedPdf::loadView(
 
             'admin.invoices.pdf',
 

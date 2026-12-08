@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Client;
 
 use App\Models\Invoice;
 use App\Http\Controllers\Controller;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use App\Models\CompanySetting;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -60,7 +60,7 @@ class InvoiceController extends Controller
             ? $request->query('lang')
             : 'id';
 
-        $pdf = Pdf::loadView(
+        $pdf = NumberedPdf::loadView(
 
             'admin.invoices.pdf',
 

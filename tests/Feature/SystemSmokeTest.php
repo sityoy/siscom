@@ -19,6 +19,7 @@ use App\Models\TicketMessage;
 use App\Models\User;
 use App\Services\InvoiceReminderMessageService;
 use App\Support\JobTitleTranslator;
+use App\Support\NumberedPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -880,6 +881,36 @@ class SystemSmokeTest extends TestCase
             ->assertRedirect(route('payments.index'));
 
         $this->assertEqualsWithDelta(1000000.50, (float) $payment->fresh()->amount, 0.001);
+    }
+
+    public function test_invoice_pdf_numbers_each_page_using_the_document_language(): void
+    {
+        foreach (range(1, 50) as $row) {
+            $this->invoice->items()->create([
+                'description' => "Barang pengujian $row",
+                'item_type' => 'goods',
+                'qty' => 1,
+                'unit' => 'Pcs',
+                'price' => 10000,
+                'total' => 10000,
+            ]);
+        }
+
+        $invoice = $this->invoice->load('items', 'client.user', 'project');
+        $company = CompanySetting::first();
+
+        foreach (['id' => 'Halaman %d dari %d', 'en' => 'Page %d of %d'] as $language => $format) {
+            $pdf = NumberedPdf::loadView('admin.invoices.pdf', compact('invoice', 'company', 'language'));
+            $content = $pdf->output(['compress' => false]);
+            $pages = $pdf->getDomPDF()->getCanvas()->get_page_count();
+
+            $this->assertGreaterThan(1, $pages);
+            preg_match_all('/(?:Halaman \d+ dari \d+|Page \d+ of \d+)/', $content, $labels);
+            $this->assertSame(
+                array_map(fn (int $page) => sprintf($format, $page, $pages), range(1, $pages)),
+                $labels[0],
+            );
+        }
     }
 
     public function test_invoice_pdf_translates_indonesian_signer_titles_to_english(): void

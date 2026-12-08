@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Agreement;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\NumberedPdf;
 use Illuminate\Http\Response;
 
 class AgreementPdf
@@ -14,7 +14,7 @@ class AgreementPdf
             ? 'MoU-'.str_replace('/', '-', $agreement->number).'.pdf'
             : 'Draf-MoU-'.$agreement->id.'.pdf';
 
-        return Pdf::loadView('admin.agreements.pdf', [
+        return NumberedPdf::loadView('admin.agreements.pdf', [
             'agreement' => $agreement,
             'company' => (object) $agreement->letterhead,
             'logoPath' => public_path('logo/siscombg2.png'),

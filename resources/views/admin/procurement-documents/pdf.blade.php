@@ -39,7 +39,7 @@
         .signature-space { height: 70px; }
         .draft-watermark { position: absolute; top: 42%; left: 20%; transform: rotate(-35deg); font-size: 95px; color: rgba(220,38,38,.12); font-weight: bold; z-index: -1; }
         .archive-watermark { position: fixed; top: 42%; left: 12%; width: 76%; text-align: center; transform: rotate(-32deg); font-size: 100px; letter-spacing: 8px; color: #cbd5e1; font-weight: bold; opacity: .25; z-index: -1; }
-        .footer { position: fixed; bottom: -8mm; left: 0; right: 0; text-align: center; color: #64748b; font-size: 8px; border-top: 1px solid #dbe2ea; padding-top: 5px; }
+        .footer { position: fixed; bottom: -6mm; left: 0; right: 0; text-align: center; color: #64748b; font-size: 8px; border-top: 1px solid #dbe2ea; padding-top: 5px; }
     </style>
 </head>
 <body>
