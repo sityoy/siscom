@@ -372,7 +372,10 @@ class ProcurementDocumentController extends Controller
         $selectedProject = $request->filled('project_id')
             ? $projects->firstWhere('id', $request->integer('project_id'))
             : null;
-        $selectedInvoice = $selectedProject?->invoices?->first();
+        $selectedInvoice = $request->filled('invoice_id')
+            ? $selectedProject?->invoices->firstWhere('id', $request->integer('invoice_id'))
+            : $selectedProject?->invoices->first();
+        abort_if($request->filled('invoice_id') && !$selectedInvoice, 404);
         $company = CompanySetting::first();
 
         return view('admin.procurement-documents.create', [
@@ -403,6 +406,9 @@ class ProcurementDocumentController extends Controller
             ]),
             'projects' => $projects,
             'selectedProject' => $selectedProject,
+            'scopeInvoice' => $request->query('type') === 'handover' && $request->filled('invoice_id')
+                ? $selectedInvoice?->load('items')
+                : null,
         ]);
     }
 
@@ -428,15 +434,23 @@ class ProcurementDocumentController extends Controller
 
     public function show(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice', 'creator']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'creator']);
 
         return view('admin.procurement-documents.show', [
             'document' => $procurementDocument,
         ]);
     }
 
-    public function edit(ProcurementDocument $procurementDocument)
+    public function edit(Request $request, ProcurementDocument $procurementDocument)
     {
+        $scopeInvoice = null;
+        if ($procurementDocument->type === 'handover' && !$procurementDocument->invoice_id && $request->filled('invoice_id')) {
+            $scopeInvoice = $procurementDocument->project->invoices()->with('items')
+                ->where('status', '!=', 'cancelled')
+                ->findOrFail($request->integer('invoice_id'));
+            $procurementDocument->invoice_id = $scopeInvoice->id;
+        }
+
         return view('admin.procurement-documents.edit', [
             'document' => $procurementDocument,
             'projects' => Project::with([
@@ -447,6 +461,7 @@ class ProcurementDocumentController extends Controller
                     ->orderByDesc('id'),
             ])->latest()->get(),
             'selectedProject' => $procurementDocument->project,
+            'scopeInvoice' => $scopeInvoice,
         ]);
     }
 
@@ -475,7 +490,7 @@ class ProcurementDocumentController extends Controller
 
     public function pdf(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items']);
         $company = CompanySetting::first();
 
         return Pdf::loadView('admin.procurement-documents.pdf', [

@@ -81,6 +81,11 @@
                     </dd>
                 </dl>
 
+                @if($document->type === 'handover' && $document->invoice)
+                    <hr>
+                    @include('admin.invoice-handovers._scope', ['items' => $document->invoice->items])
+                @endif
+
                 @if($document->terms)
                     <hr>
                     <h6 class="font-weight-bold">Ketentuan</h6>

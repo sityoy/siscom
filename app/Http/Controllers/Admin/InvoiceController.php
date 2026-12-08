@@ -27,7 +27,7 @@ class InvoiceController extends Controller
         'client',
         'project',
         'items',
-    ])->withExists(['agreement', 'payments'])->withSum('payments as amount_paid', 'amount');
+    ])->withExists(['agreement', 'handover', 'payments'])->withSum('payments as amount_paid', 'amount');
 
     if ($request->type) {
 

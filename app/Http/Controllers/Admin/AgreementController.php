@@ -44,7 +44,9 @@ class AgreementController extends Controller
         $company = CompanySetting::first();
         $today = today()->toDateString();
         $cbt = $request->query('template') === 'cbt';
-        $scope = $invoice->items->pluck('description')->filter()->implode("\n");
+        $scope = $invoice->items
+            ->map(fn ($item) => $item->description.' — '.implode(' · ', $item->workDetails()))
+            ->implode("\n");
         $details = [
             'provider_address' => $company?->company_address,
             'client_address' => $invoice->billingAddress(),

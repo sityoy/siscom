@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\InvoiceApprovalArtworkController;
 use App\Http\Controllers\InvoiceVerificationController;
 use App\Http\Controllers\Admin\CapitalContributionController;
 use App\Http\Controllers\Admin\AgreementController;
+use App\Http\Controllers\Admin\InvoiceHandoverController;
 use App\Http\Controllers\Admin\SchoolRegistrationController;
 use App\Http\Controllers\Admin\SchoolProposalController;
 use App\Http\Controllers\DashboardRedirectController;
@@ -109,6 +110,10 @@ Route::resource(
 ])->except(['show'])->names('invoices');
 
 Route::prefix('admin')->middleware(['auth', 'role:super_admin'])->group(function () {
+    Route::get('invoices/{invoice}/berita-acara', [InvoiceHandoverController::class, 'edit'])->name('invoices.handover.edit');
+    Route::put('invoices/{invoice}/berita-acara', [InvoiceHandoverController::class, 'update'])->name('invoices.handover.update');
+    Route::get('invoices/{invoice}/berita-acara/pdf', [InvoiceHandoverController::class, 'pdf'])->name('invoices.handover.pdf');
+
     Route::get('mou', [AgreementController::class, 'index'])->name('agreements.index');
     Route::get('invoices/{invoice}/mou', [AgreementController::class, 'create'])->name('agreements.create');
     Route::post('invoices/{invoice}/mou', [AgreementController::class, 'store'])->name('agreements.store');

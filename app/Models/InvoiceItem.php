@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class InvoiceItem extends Model
@@ -46,6 +47,31 @@ class InvoiceItem extends Model
         'end_date',
 
     ];
+
+    public function workDetails(): array
+    {
+        $details = [trim($this->qty.' '.$this->unit)];
+
+        if (filled($this->specification)) {
+            $details[] = trim($this->specification);
+        }
+
+        if ($this->duration > 0) {
+            $details[] = 'Durasi '.trim($this->duration.' '.$this->duration_type);
+        }
+
+        $start = $this->start_date ? Carbon::parse($this->start_date)->format('d/m/Y') : null;
+        $end = $this->end_date ? Carbon::parse($this->end_date)->format('d/m/Y') : null;
+        if ($start && $end) {
+            $details[] = $start.'–'.$end;
+        } elseif ($start) {
+            $details[] = 'Mulai '.$start;
+        } elseif ($end) {
+            $details[] = 'Sampai '.$end;
+        }
+
+        return $details;
+    }
 
     public function invoice()
     {
