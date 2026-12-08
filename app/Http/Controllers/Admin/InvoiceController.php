@@ -516,6 +516,15 @@ class InvoiceController extends Controller
             ]);
 
             DB::transaction(function () use ($invoice, $request, $previousProjectId): void {
+                if ($invoice->project_id && !$previousProjectId) {
+                    Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+                    if ($invoice->standaloneProcurementDocuments()->exists() || $invoice->procurementPackage()->exists()) {
+                        throw ValidationException::withMessages([
+                            'project_id' => 'Invoice sudah menjadi sumber dokumen atau paket SPJ tanpa proyek.',
+                        ]);
+                    }
+                }
+
                 $invoice->save();
                 $invoice->items()->delete();
                 $this->storeItems($invoice, $request);
@@ -534,15 +543,25 @@ class InvoiceController extends Controller
 
     public function destroy(Invoice $invoice)
     {
-        $projectId = $invoice->project_id;
+        $deleted = DB::transaction(function () use ($invoice): bool {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            if ($invoice->standaloneProcurementDocuments()->exists() || $invoice->procurementPackage()->exists()) {
+                return false;
+            }
 
-        $invoice->items()->delete();
+            $project = $invoice->project;
+            $invoice->items()->delete();
+            $invoice->delete();
 
-        $invoice->delete();
+            if ($project) {
+                app(ProjectInvoiceSyncService::class)->syncProjectPackage($project);
+            }
 
-        if ($projectId && ($project = Project::find($projectId))) {
-            app(ProjectInvoiceSyncService::class)
-                ->syncProjectPackage($project);
+            return true;
+        });
+
+        if (!$deleted) {
+            return back()->with('error', 'Invoice masih digunakan oleh Dokumen Rekanan atau Paket SPJ.');
         }
 
         return back()->with(

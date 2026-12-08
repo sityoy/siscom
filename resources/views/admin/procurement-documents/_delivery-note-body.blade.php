@@ -1,7 +1,5 @@
 @php
-    $client = $document->project->client;
-    $invoice = $document->invoice;
-    $recipient = $invoice?->billingName() ?: $client->name;
+    $recipient = $document->recipientName() ?: 'Penerima';
     $provider = $company?->legal_name ?: ($company?->company_name ?: 'PT SITYOY IT SOLUTIONS');
     $deliveryDate = $document->document_date->locale('id')->translatedFormat('d F Y');
 @endphp
@@ -11,8 +9,8 @@
 
 <table class="meta-table">
     <tr><td width="28%">Tanggal Pengiriman</td><td width="3%">:</td><td>{{ $deliveryDate }}</td></tr>
-    <tr><td>No. Invoice</td><td>:</td><td>{{ $invoice?->invoice_number ?? '—' }}</td></tr>
-    <tr><td>Proyek</td><td>:</td><td>{{ $document->project->title }}</td></tr>
+    <tr><td>No. Invoice</td><td>:</td><td>{{ $document->invoiceReference() ?? '—' }}</td></tr>
+    @if($document->project)<tr><td>Proyek</td><td>:</td><td>{{ $document->project->title }}</td></tr>@endif
     <tr><td>Penerima</td><td>:</td><td>{{ $recipient }}</td></tr>
     @if($address = $document->deliveryAddress())
         <tr><td>Alamat Pengiriman</td><td>:</td><td>{!! nl2br(e($address)) !!}</td></tr>

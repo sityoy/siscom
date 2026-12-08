@@ -15,12 +15,16 @@
     </div>
 @endif
 
+@if(session('error'))
+    <div class="alert alert-danger">{{ session('error') }}</div>
+@endif
+
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
             <div class="card-header">
-                <h4 class="font-weight-bold mb-1">{{ $project->title }}</h4>
-                <span class="text-muted">{{ $project->client->name }} · Invoice {{ $invoice->invoice_number }}</span>
+                <h4 class="font-weight-bold mb-1">{{ $packageTitle }}</h4>
+                <span class="text-muted">{{ $recipient ?: 'Penerima belum diisi' }} · Invoice {{ $invoice->invoice_number }}</span>
             </div>
 
             <div class="card-body border-bottom">
@@ -28,12 +32,25 @@
                     'items' => $invoice->items,
                     'heading' => 'Rincian Invoice Acuan',
                 ])
+                @if(!$project)
+                    <div class="d-flex flex-wrap mb-2">
+                        <a class="btn btn-outline-primary btn-sm mr-2 mb-2" href="{{ route('procurement-documents.index', ['invoice_id' => $invoice->id]) }}">Buka Dokumen</a>
+                        @if($invoice->status !== 'cancelled')
+                            <form method="POST" action="{{ route('procurement-documents.invoice.generate', $invoice) }}" class="mr-2 mb-2"
+                                  onsubmit="return confirm('Lengkapi dokumen SPJ dari invoice ini?')">
+                                @csrf
+                                <button class="btn btn-outline-primary btn-sm">Lengkapi Paket</button>
+                            </form>
+                        @endif
+                        <a class="btn btn-outline-danger btn-sm mb-2" href="{{ route('procurement-documents.invoice.pdf', $invoice) }}">Cetak Paket PDF</a>
+                    </div>
+                @endif
                 @role('super_admin')
                     <a class="btn btn-outline-secondary btn-sm" href="{{ route('invoices.pdf', ['invoice' => $invoice, 'lang' => 'id']) }}">Unduh Invoice</a>
                 @endrole
             </div>
 
-            <form method="POST" action="{{ route('procurement-documents.packages.update', $project) }}">
+            <form method="POST" action="{{ $updateUrl }}">
                 @csrf
                 @method('PUT')
 
@@ -114,7 +131,7 @@
                         <div class="col-md-4 mb-3">
                             <label>Nilai Kontrak/Invoice</label>
                             <input type="number" name="contract_value" id="contract-value" class="form-control"
-                                   value="{{ \App\Support\Rupiah::input(old('contract_value', $package->contract_value ?: $invoice->grand_total)) }}" readonly required>
+                                   value="{{ \App\Support\Rupiah::input($invoice->grand_total) }}" readonly required>
                             <small class="text-muted">Otomatis mengikuti invoice.</small>
                         </div>
                         <div class="col-md-4 mb-3 vendor-cost-field">
@@ -171,8 +188,10 @@
                 </div>
 
                 <div class="card-footer d-flex justify-content-between">
-                    <a href="{{ route('procurement-documents.packages') }}" class="btn btn-secondary">Kembali</a>
-                    <button class="btn btn-primary"><i class="fas fa-save mr-1"></i> Simpan Pengaturan SPJ</button>
+                    <a href="{{ route('procurement-documents.packages', $project ? [] : ['source' => 'invoice']) }}" class="btn btn-secondary">Kembali</a>
+                    @if($invoice->status !== 'cancelled')
+                        <button class="btn btn-primary"><i class="fas fa-save mr-1"></i> Simpan Pengaturan SPJ</button>
+                    @endif
                 </div>
             </form>
         </div>

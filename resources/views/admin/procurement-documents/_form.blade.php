@@ -1,6 +1,11 @@
 @php
     $selectedProjectId = old('project_id', $document->project_id);
     $selectedInvoiceId = old('invoice_id', $document->invoice_id);
+    $invoiceOptions = $document->exists
+        ? ($document->project_id ? $invoices->where('project_id', $document->project_id) : $invoices->where('id', $document->invoice_id))
+        : $invoices;
+    $projectOptions = $document->exists ? $projects->where('id', $document->project_id) : $projects;
+    $selectedInvoice = $invoiceOptions->firstWhere('id', (int) $selectedInvoiceId);
 @endphp
 
 @if($errors->any())
@@ -14,47 +19,65 @@
 
 <div class="alert alert-info">
     <i class="fas fa-info-circle mr-1"></i>
-    Dokumen baru langsung berstatus <strong>Siap Digunakan</strong>, tanpa tahap Draft dan tanpa watermark.
-    Data penandatangan sekolah otomatis mengikuti Pejabat Berwenang pada data Client dan tetap dapat disesuaikan.
+    Pilih invoice untuk mengisi data dokumen. Invoice tanpa proyek atau akun klien tetap bisa digunakan.
+    Untuk dokumen proyek tanpa invoice, pilih proyek sebagai sumber.
 </div>
 
 <div class="row">
     <div class="col-md-7 mb-3">
-        <label>Project <span class="text-danger">*</span></label>
-        <select name="project_id" id="project_id" class="form-control" required>
-            <option value="">-- Pilih Client dan Project --</option>
-            @foreach($projects as $project)
-                <option value="{{ $project->id }}"
-                        data-budget="{{ \App\Support\Rupiah::input($project->budget) }}"
-                        data-school-signer-name="{{ $project->client->authorized_official_name }}"
-                        data-school-signer-title="{{ $project->client->authorized_official_title }}"
-                        @selected((string) $selectedProjectId === (string) $project->id)>
-                    {{ $project->client->name }} — {{ $project->title }}
+        <label for="invoice_id">Invoice Sumber</label>
+        <select name="invoice_id" id="invoice_id" class="form-control">
+            <option value="">Pilih invoice</option>
+            @foreach($invoiceOptions as $invoice)
+                <option value="{{ $invoice->id }}"
+                        data-project="{{ $invoice->project_id }}"
+                        data-recipient="{{ $invoice->billingName() }}"
+                        data-address="{{ $invoice->billingAddress() }}"
+                        data-signer="{{ $invoice->client?->authorized_official_name }}"
+                        data-signer-title="{{ $invoice->client?->authorized_official_title }}"
+                        data-invoice-date="{{ ($invoice->invoice_date ?? $invoice->created_at)->format('Y-m-d') }}"
+                        data-total="{{ $invoice->total_due }}"
+                        data-tax-status="{{ $invoice->income_tax_scheme === 'umkm_final' ? 'umkm_final' : $invoice->provider_tax_status }}"
+                        data-tax-base="{{ $invoice->income_tax_base }}"
+                        data-vat="{{ $invoice->vat }}"
+                        data-income-tax="{{ $invoice->income_tax_amount }}"
+                        @selected((string) $selectedInvoiceId === (string) $invoice->id)>
+                    {{ $invoice->invoice_number }} — {{ $invoice->billingName() ?: 'Penerima belum diisi' }}{{ $invoice->project ? ' · '.$invoice->project->title : ' · Tanpa proyek' }}
                 </option>
             @endforeach
         </select>
     </div>
 
     <div class="col-md-5 mb-3">
-        <label>Invoice Terkait</label>
-        <select name="invoice_id" id="invoice_id" class="form-control">
-            <option value="">-- Tidak ada/belum dibuat --</option>
-            @foreach($projects as $project)
-                @foreach($project->invoices as $invoice)
-                    <option value="{{ $invoice->id }}"
-                            data-project="{{ $project->id }}"
-                            data-invoice-date="{{ ($invoice->invoice_date ?? $invoice->created_at)->format('Y-m-d') }}"
-                            data-total="{{ $invoice->total_due }}"
-                            data-tax-status="{{ $invoice->income_tax_scheme === 'umkm_final' ? 'umkm_final' : $invoice->provider_tax_status }}"
-                            data-tax-base="{{ $invoice->income_tax_base }}"
-                            data-vat="{{ $invoice->vat }}"
-                            data-income-tax="{{ $invoice->income_tax_amount }}"
-                            @selected((string) $selectedInvoiceId === (string) $invoice->id)>
-                        {{ $invoice->invoice_number }} — Rp {{ number_format($invoice->total_due, 0, ',', '.') }}
-                    </option>
-                @endforeach
+        <label for="project_id">Proyek</label>
+        <select name="project_id" id="project_id" class="form-control">
+            <option value="">Tanpa proyek</option>
+            @foreach($projectOptions as $project)
+                <option value="{{ $project->id }}"
+                        data-budget="{{ \App\Support\Rupiah::input($project->budget) }}"
+                        data-school-signer-name="{{ $project->client?->authorized_official_name }}"
+                        data-school-signer-title="{{ $project->client?->authorized_official_title }}"
+                        @selected((string) $selectedProjectId === (string) $project->id)>
+                    {{ $project->client?->name }} — {{ $project->title }}
+                </option>
             @endforeach
         </select>
+    </div>
+
+    <div class="col-md-12" id="manual-recipient" @if($selectedProjectId || !$selectedInvoiceId) hidden @endif>
+        <div class="form-row">
+            <div class="col-md-6 mb-3">
+                <label for="recipient_name">Nama Penerima Dokumen</label>
+                <input id="recipient_name" name="recipient_name" class="form-control" maxlength="255"
+                       value="{{ $selectedInvoice?->billingName() ?: old('recipient_name', $document->metadata['recipient_name'] ?? null) }}"
+                       @readonly(filled($selectedInvoice?->billingName()))>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="recipient_address">Alamat Penerima Dokumen</label>
+                <textarea id="recipient_address" name="recipient_address" class="form-control" rows="2" maxlength="1000"
+                          @readonly(filled($selectedInvoice?->billingAddress()))>{{ $selectedInvoice?->billingAddress() ?: old('recipient_address', $document->metadata['recipient_address'] ?? null) }}</textarea>
+            </div>
+        </div>
     </div>
 
     <div class="col-md-4 mb-3">
@@ -236,70 +259,69 @@ document.addEventListener('DOMContentLoaded', function () {
     const vatAmount = document.getElementById('vat_amount');
     const incomeTaxAmount = document.getElementById('income_tax_amount');
 
-    function fillSchoolSigner(force) {
-        const option = project.options[project.selectedIndex];
-        if (!option) return;
+    const manualRecipient = document.getElementById('manual-recipient');
+    const recipientName = document.getElementById('recipient_name');
+    const recipientAddress = document.getElementById('recipient_address');
 
-        if (force || !schoolSignerName.value) {
-            schoolSignerName.value = option.dataset.schoolSignerName || '';
-        }
-        if (force || !schoolSignerTitle.value) {
-            schoolSignerTitle.value = option.dataset.schoolSignerTitle || '';
-        }
-    }
-
-    function filterInvoices() {
-        const selectedProject = project.value;
-        Array.from(invoice.options).forEach(function (option, index) {
-            if (index === 0) return;
-            option.hidden = option.dataset.project !== selectedProject;
-            if (option.hidden && option.selected) invoice.value = '';
-        });
+    function syncSigners() {
+        const source = project.value ? project.selectedOptions[0] : invoice.selectedOptions[0];
+        schoolSignerName.value = source?.dataset.schoolSignerName || source?.dataset.signer || '';
+        schoolSignerTitle.value = source?.dataset.schoolSignerTitle || source?.dataset.signerTitle || '';
     }
 
     function syncInvoiceData() {
-        const option = invoice.options[invoice.selectedIndex];
+        const option = invoice.selectedOptions[0];
+        if (option?.value) {
+            if (type.value !== 'delivery_note') {
+                documentDate.value = option.dataset.invoiceDate || documentDate.value;
+            }
 
-        if (!option || !option.value) return;
-
-        if (type.value !== 'delivery_note') {
-            documentDate.value = option.dataset.invoiceDate || documentDate.value;
+            amount.value = option.dataset.total || 0;
+            providerTaxStatus.value = option.dataset.taxStatus || '';
+            taxBase.value = option.dataset.taxBase || 0;
+            vatAmount.value = option.dataset.vat || 0;
+            incomeTaxAmount.value = option.dataset.incomeTax || 0;
+        } else {
+            amount.value = project.selectedOptions[0]?.dataset.budget || 0;
+            providerTaxStatus.value = '';
+            taxBase.value = 0;
+            vatAmount.value = 0;
+            incomeTaxAmount.value = 0;
         }
-        amount.value = option.dataset.total || amount.value;
-        providerTaxStatus.value = option.dataset.taxStatus || '';
-        taxBase.value = option.dataset.taxBase || 0;
-        vatAmount.value = option.dataset.vat || 0;
-        incomeTaxAmount.value = option.dataset.incomeTax || 0;
+
+        recipientName.value = option?.dataset.recipient || '';
+        recipientAddress.value = option?.dataset.address || '';
+        recipientName.readOnly = Boolean(option?.dataset.recipient);
+        recipientAddress.readOnly = Boolean(option?.dataset.address);
+        syncSigners();
     }
 
-    project.addEventListener('change', function () {
-        const option = project.options[project.selectedIndex];
-        if ((!amount.value || Number(amount.value) === 0) && option.dataset.budget) {
-            amount.value = option.dataset.budget;
+    invoice.addEventListener('change', () => {
+        if (invoice.value) {
+            project.value = invoice.selectedOptions[0].dataset.project || '';
         }
-        fillSchoolSigner(true);
-        filterInvoices();
+        syncInvoiceData();
+    });
 
-        const firstInvoice = Array.from(invoice.options).find(function (invoiceOption) {
-            return invoiceOption.value && !invoiceOption.hidden;
-        });
-
-        if (firstInvoice) {
-            invoice.value = firstInvoice.value;
+    project.addEventListener('change', () => {
+        const selectedInvoiceProject = invoice.selectedOptions[0]?.dataset.project || '';
+        if (!invoice.value || selectedInvoiceProject !== project.value) {
+            const match = project.value && Array.from(invoice.options).find(option => option.dataset.project === project.value);
+            invoice.value = match ? match.value : '';
             syncInvoiceData();
         }
     });
-
-    invoice.addEventListener('change', syncInvoiceData);
-
-    filterInvoices();
-    fillSchoolSigner(false);
 
     const scopePreview = document.getElementById('invoice-scope-preview');
     const updateDocumentFields = () => {
         const delivery = type.value === 'delivery_note';
         deliveryFields.hidden = !delivery;
-        invoice.required = delivery;
+        const useManualRecipient = Boolean(invoice.value) && !project.value;
+        manualRecipient.hidden = !useManualRecipient;
+        recipientName.required = useManualRecipient;
+        recipientName.disabled = !useManualRecipient;
+        recipientAddress.disabled = !useManualRecipient;
+        invoice.required = delivery || !project.value;
         if (scopePreview) {
             scopePreview.hidden = type.value !== scopePreview.dataset.type || invoice.value !== scopePreview.dataset.invoice;
         }

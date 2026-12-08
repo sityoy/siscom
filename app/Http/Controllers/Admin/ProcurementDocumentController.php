@@ -29,7 +29,9 @@ class ProcurementDocumentController extends Controller
             abort(404);
         }
 
-        $documents = ProcurementDocument::with(['project.client', 'invoice'])
+        $documents = ProcurementDocument::with(['project.client', 'invoice.client'])
+            ->when($request->filled('invoice_id'), fn ($query) =>
+                $query->where('invoice_id', $request->integer('invoice_id')))
             ->when($request->filled('project_id'), fn ($query) =>
                 $query->where('project_id', $request->integer('project_id')))
             ->when($activeType, fn ($query) =>
@@ -76,52 +78,58 @@ class ProcurementDocumentController extends Controller
             abort(404);
         }
 
-        $projects = Project::with([
+        $standalone = $request->query('source') === 'invoice';
+        $activeInvoices = fn ($query) => $query->where('status', '!=', 'cancelled');
+        $relations = [
             'client',
-            'procurementPackage.files.uploader',
-            'invoices' => fn ($query) => $query
-                ->withExists('goodsItems')
-                ->where('status', '!=', 'cancelled')
-                ->orderByDesc('invoice_date')
-                ->orderByDesc('id'),
-            'procurementDocuments' => fn ($query) => $query
-                ->orderBy('document_date')
-                ->orderBy('id'),
-        ])
-            ->whereHas('invoices', fn ($query) =>
-                $query->where('status', '!=', 'cancelled'))
-            ->when($mode === 'direct', fn ($query) =>
-                $query->where(function ($query) {
-                    $query->whereDoesntHave('procurementPackage')
-                        ->orWhereHas('procurementPackage', fn ($package) =>
-                            $package->where('package_type', 'direct'));
-                }))
-            ->when($mode === 'third_party', fn ($query) =>
-                $query->whereHas('procurementPackage', fn ($package) =>
-                    $package->where('package_type', 'third_party')))
-            ->latest()
-            ->paginate(\App\Support\Pagination::perPage());
+            'procurementPackage',
+            'procurementDocuments' => fn ($query) => $query->orderBy('document_date')->orderBy('id'),
+        ];
+        $sources = $standalone
+            ? Invoice::with($relations)->withExists('goodsItems')->whereNull('project_id')
+                ->where(fn ($query) => $query->where('status', '!=', 'cancelled')
+                    ->orWhereHas('procurementPackage')->orWhereHas('standaloneProcurementDocuments'))
+            : Project::with($relations + [
+                'invoices' => fn ($query) => $activeInvoices($query)->withExists('goodsItems')
+                    ->orderByDesc('invoice_date')->orderByDesc('id'),
+            ])->whereHas('invoices', $activeInvoices);
 
-        return view('admin.procurement-documents.packages', [
-            'projects' => $projects,
-            'mode' => $mode,
-        ]);
+        $sources = $sources
+            ->when($mode === 'direct', fn ($query) =>
+                $query->where(fn ($query) => $query->whereDoesntHave('procurementPackage')
+                    ->orWhereHas('procurementPackage', fn ($package) => $package->where('package_type', 'direct'))))
+            ->when($mode === 'third_party', fn ($query) =>
+                $query->whereHas('procurementPackage', fn ($package) => $package->where('package_type', 'third_party')))
+            ->latest()->paginate(\App\Support\Pagination::perPage())->withQueryString();
+
+        return view('admin.procurement-documents.packages', compact('sources', 'mode', 'standalone'));
     }
 
     public function editPackage(Project $project)
     {
-        $project->load([
-            'client',
-            'procurementPackage.files.uploader',
-            'invoices' => fn ($query) => $query
-                ->where('status', '!=', 'cancelled')
-                ->orderByDesc('invoice_date')
-                ->orderByDesc('id'),
-        ]);
-        $invoice = $project->invoices->first();
-
+        $invoice = app(ProjectInvoiceSyncService::class)->primaryInvoice($project);
         abort_unless($invoice, 404, 'Project harus memiliki invoice aktif.');
-        $invoice->load('items');
+
+        return $this->packageSettings($project, $invoice);
+    }
+
+    public function editInvoicePackage(Invoice $invoice)
+    {
+        $this->ensureStandaloneInvoice($invoice);
+
+        return $this->packageSettings($invoice, $invoice);
+    }
+
+    private function packageSettings(Project|Invoice $source, Invoice $invoice)
+    {
+        $source->loadMissing('procurementPackage.files.uploader');
+        $invoice->loadMissing(['items', 'client']);
+        $project = $source instanceof Project ? $source : null;
+        $packageTitle = $project?->title ?? 'Invoice '.$invoice->invoice_number;
+        $recipient = $project?->client?->name ?? $invoice->billingName();
+        $updateUrl = $project
+            ? route('procurement-documents.packages.update', $project)
+            : route('procurement-documents.invoice.settings.update', $invoice);
 
         $company = CompanySetting::first();
         $taxRate = $company?->usesUmkmFinal()
@@ -130,8 +138,7 @@ class ProcurementDocumentController extends Controller
         $contractValue = (float) $invoice->grand_total;
         $taxBase = (float) ($invoice->income_tax_base ?: $contractValue);
 
-        $package = $project->procurementPackage ?: new ProcurementPackage([
-            'project_id' => $project->id,
+        $package = $source->procurementPackage ?: new ProcurementPackage([
             'package_type' => 'direct',
             'procurement_method' => 'non_siplah',
             'status' => 'preparation',
@@ -145,6 +152,9 @@ class ProcurementDocumentController extends Controller
         ]);
 
         return view('admin.procurement-documents.package-settings', compact(
+            'packageTitle',
+            'recipient',
+            'updateUrl',
             'project',
             'invoice',
             'package',
@@ -153,6 +163,22 @@ class ProcurementDocumentController extends Controller
     }
 
     public function updatePackage(Request $request, Project $project)
+    {
+        $invoice = app(ProjectInvoiceSyncService::class)->primaryInvoice($project);
+        abort_unless($invoice, 422, 'Project harus memiliki invoice aktif.');
+
+        return $this->savePackageSettings($request, $project, $invoice);
+    }
+
+    public function updateInvoicePackage(Request $request, Invoice $invoice)
+    {
+        $this->ensureStandaloneInvoice($invoice);
+        abort_if($invoice->status === 'cancelled', 422, 'Pengaturan membutuhkan invoice aktif.');
+
+        return $this->savePackageSettings($request, $invoice, $invoice);
+    }
+
+    private function savePackageSettings(Request $request, Project|Invoice $source, Invoice $invoice)
     {
         $data = $request->validate([
             'package_type' => ['required', Rule::in(array_keys(ProcurementPackage::TYPES))],
@@ -183,9 +209,6 @@ class ProcurementDocumentController extends Controller
             'tax_collection_method' => ['required', Rule::in(['withheld', 'self_paid'])],
             'notes' => 'nullable|string|max:3000',
         ]);
-
-        $invoice = app(ProjectInvoiceSyncService::class)->primaryInvoice($project);
-        abort_unless($invoice, 422, 'Project harus memiliki invoice aktif.');
 
         $contractValue = (float) $invoice->grand_total;
         $vendorCost = (float) ($data['vendor_cost'] ?? 0);
@@ -235,13 +258,10 @@ class ProcurementDocumentController extends Controller
             $data['vendor_address'] = null;
         }
 
-        $project->procurementPackage()->updateOrCreate(
-            ['project_id' => $project->id],
-            $data,
-        );
+        $source->procurementPackage()->updateOrCreate([], $data);
 
         return redirect()
-            ->route('procurement-documents.packages.edit', $project)
+            ->route($source instanceof Project ? 'procurement-documents.packages.edit' : 'procurement-documents.invoice.settings', $source)
             ->with('success', 'Jenis paket SPJ dan pembagian biaya berhasil disimpan.');
     }
 
@@ -363,22 +383,20 @@ class ProcurementDocumentController extends Controller
 
     public function create(Request $request)
     {
-        $projects = Project::with([
-            'client',
-            'invoices' => fn ($query) => $query
-                ->where('status', '!=', 'cancelled')
-                ->orderByDesc('invoice_date')
-                ->orderByDesc('id'),
-        ])->latest()->get();
+        $projects = Project::with('client')->latest()->get();
+        $invoices = $this->selectableInvoices();
         $type = (string) $request->query('type');
         $type = array_key_exists($type, ProcurementDocument::TYPES) ? $type : 'quotation';
         $selectedProject = $request->filled('project_id')
             ? $projects->firstWhere('id', $request->integer('project_id'))
             : null;
         $selectedInvoice = $request->filled('invoice_id')
-            ? $selectedProject?->invoices->firstWhere('id', $request->integer('invoice_id'))
-            : $selectedProject?->invoices->first();
+            ? $invoices->firstWhere('id', $request->integer('invoice_id'))
+            : ($selectedProject ? $invoices->firstWhere('project_id', $selectedProject->id) : null);
         abort_if($request->filled('invoice_id') && !$selectedInvoice, 404);
+        abort_if($selectedProject && $selectedInvoice && $selectedInvoice->project_id !== $selectedProject->id, 404);
+        $selectedProject ??= $selectedInvoice?->project;
+        $signerClient = $selectedProject?->client ?? $selectedInvoice?->client;
         $company = CompanySetting::first();
 
         return view('admin.procurement-documents.create', [
@@ -391,8 +409,8 @@ class ProcurementDocumentController extends Controller
                 'amount' => $selectedInvoice?->total_due
                     ?? $selectedProject?->budget
                     ?? 0,
-                'school_signer_name' => $selectedProject?->client?->authorized_official_name,
-                'school_signer_title' => $selectedProject?->client?->authorized_official_title,
+                'school_signer_name' => $signerClient?->authorized_official_name,
+                'school_signer_title' => $signerClient?->authorized_official_title,
                 'provider_signer_name' => $company?->director_name,
                 'provider_signer_title' => $company?->director_title,
                 'status' => 'ready',
@@ -406,7 +424,7 @@ class ProcurementDocumentController extends Controller
                 'income_tax_amount' => $selectedInvoice?->income_tax_amount ?? 0,
             ]),
             'projects' => $projects,
-            'selectedProject' => $selectedProject,
+            'invoices' => $invoices,
             'scopeInvoice' => $selectedInvoice?->load('items'),
         ]);
     }
@@ -414,16 +432,15 @@ class ProcurementDocumentController extends Controller
     public function store(Request $request)
     {
         $data = $this->validatedData($request);
-        $this->ensureInvoiceBelongsToProject($data);
-        $data = $this->applyInvoiceData($data);
-        $data = $this->applyDefaultSigners($data);
+        $document = DB::transaction(function () use ($data, $request) {
+            $data = $this->applySourceData($data, null);
+            $data['created_by'] = $request->user()->id;
+            $data['document_number'] = ($data['document_number'] ?? null) ?: 'TEMP-'.Str::uuid();
+            $document = ProcurementDocument::create($data);
+            $document->assignAutomaticNumber();
 
-        $data['created_by'] = $request->user()->id;
-        $data['document_number'] = ($data['document_number'] ?? null)
-            ?: 'TEMP-'.Str::uuid();
-
-        $document = ProcurementDocument::create($data);
-        $document->assignAutomaticNumber();
+            return $document;
+        });
         $this->notifyClientWhenReady($document);
 
         return redirect()
@@ -433,7 +450,7 @@ class ProcurementDocumentController extends Controller
 
     public function show(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client', 'creator']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client', 'invoice.procurementPackage', 'creator']);
 
         return view('admin.procurement-documents.show', [
             'document' => $procurementDocument,
@@ -443,7 +460,8 @@ class ProcurementDocumentController extends Controller
     public function edit(Request $request, ProcurementDocument $procurementDocument)
     {
         $scopeInvoice = $procurementDocument->invoice?->load('items');
-        if ($procurementDocument->type === 'handover' && !$procurementDocument->invoice_id && $request->filled('invoice_id')) {
+        if ($procurementDocument->project_id && $procurementDocument->type === 'handover'
+            && !$procurementDocument->invoice_id && $request->filled('invoice_id')) {
             $scopeInvoice = $procurementDocument->project->invoices()->with('items')
                 ->where('status', '!=', 'cancelled')
                 ->findOrFail($request->integer('invoice_id'));
@@ -452,14 +470,8 @@ class ProcurementDocumentController extends Controller
 
         return view('admin.procurement-documents.edit', [
             'document' => $procurementDocument,
-            'projects' => Project::with([
-                'client',
-                'invoices' => fn ($query) => $query
-                    ->where('status', '!=', 'cancelled')
-                    ->orderByDesc('invoice_date')
-                    ->orderByDesc('id'),
-            ])->latest()->get(),
-            'selectedProject' => $procurementDocument->project,
+            'projects' => Project::with('client')->latest()->get(),
+            'invoices' => $this->selectableInvoices($procurementDocument->invoice_id),
             'scopeInvoice' => $scopeInvoice,
         ]);
     }
@@ -468,15 +480,14 @@ class ProcurementDocumentController extends Controller
     {
         $previousStatus = $procurementDocument->status;
         $data = $this->validatedData($request, $procurementDocument);
-        $this->ensureInvoiceBelongsToProject($data);
-        $data = $this->applyInvoiceData($data);
-        $data = $this->applyDefaultSigners($data);
+        DB::transaction(function () use ($data, $procurementDocument) {
+            $data = $this->applySourceData($data, $procurementDocument);
+            if (empty($data['document_number'])) {
+                unset($data['document_number']);
+            }
 
-        if (empty($data['document_number'])) {
-            unset($data['document_number']);
-        }
-
-        $procurementDocument->update($data);
+            $procurementDocument->update($data);
+        });
 
         if ($previousStatus !== $procurementDocument->status) {
             $this->notifyClientWhenReady($procurementDocument);
@@ -489,7 +500,7 @@ class ProcurementDocumentController extends Controller
 
     public function pdf(ProcurementDocument $procurementDocument)
     {
-        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client']);
+        $procurementDocument->load(['project.client', 'project.procurementPackage', 'invoice.items', 'invoice.client', 'invoice.procurementPackage']);
         $company = CompanySetting::first();
 
         return Pdf::loadView('admin.procurement-documents.pdf', [
@@ -523,11 +534,29 @@ class ProcurementDocumentController extends Controller
                 ->with('error', 'Buat invoice project terlebih dahulu sebelum mencetak Paket SPJ.');
         }
 
-        $packageDate = $packageInvoice?->invoice_date
-            ?? $packageInvoice?->created_at
-            ?? now();
+        return $this->printPackage($project, $packageInvoice, $project->invoices, $project->procurementDocuments);
+    }
 
-        foreach ($project->procurementDocuments as $document) {
+    public function invoicePackage(Invoice $invoice)
+    {
+        $this->ensureStandaloneInvoice($invoice);
+        $invoice->load(['client', 'items', 'procurementPackage'])->loadSum('payments as amount_paid', 'amount');
+        $documents = $invoice->standaloneProcurementDocuments()->orderBy('document_date')->orderBy('id')->get();
+        foreach ($documents as $document) {
+            $document->setRelation('invoice', $invoice);
+        }
+
+        return $this->printPackage(null, $invoice, collect([$invoice]), $documents);
+    }
+
+    private function printPackage(?Project $project, Invoice $packageInvoice, $invoices, $documents)
+    {
+        $packageDate = $packageInvoice->invoice_date ?? $packageInvoice->created_at ?? now();
+        $packageTitle = $project?->title ?? 'Invoice '.$packageInvoice->invoice_number;
+        $recipient = $project?->client?->name ?? $packageInvoice->billingName() ?? $documents->first()?->recipientName();
+        $procurementPackage = $project?->procurementPackage ?? $packageInvoice->procurementPackage;
+
+        foreach ($documents as $document) {
             $document->setRelation('project', $project);
             if ($document->type !== 'delivery_note') {
                 $document->setAttribute('document_date', $document->invoice?->invoice_date ?? $packageDate);
@@ -535,19 +564,20 @@ class ProcurementDocumentController extends Controller
         }
 
         return Pdf::loadView('admin.procurement-documents.package-pdf', [
-            'project' => $project,
             'company' => CompanySetting::first(),
+            'packageTitle' => $packageTitle,
+            'recipient' => $recipient,
+            'procurementPackage' => $procurementPackage,
+            'invoices' => $invoices,
+            'documents' => $documents,
             'packageInvoice' => $packageInvoice,
             'packageDate' => $packageDate,
-        ])->setPaper('a4')->stream('paket-spj-'.Str::slug($project->title).'.pdf');
+        ])->setPaper('a4')->stream('paket-spj-'.Str::slug($packageTitle).'.pdf');
     }
 
     public function generateProjectPackage(Request $request, Project $project)
     {
-        $company = CompanySetting::first();
-        $project->loadMissing('client');
-        $invoice = app(ProjectInvoiceSyncService::class)
-            ->primaryInvoice($project);
+        $invoice = app(ProjectInvoiceSyncService::class)->primaryInvoice($project);
 
         if (!$invoice) {
             return redirect()
@@ -555,80 +585,128 @@ class ProcurementDocumentController extends Controller
                 ->with('error', 'Buat invoice project terlebih dahulu sebelum membuat Paket SPJ.');
         }
 
-        $project->procurementPackage()->firstOrCreate(
-            ['project_id' => $project->id],
-            [
+        return $this->generatePackage($request, $project, $invoice);
+    }
+
+    public function generateInvoicePackage(Request $request, Invoice $invoice)
+    {
+        $this->ensureStandaloneInvoice($invoice);
+
+        if ($invoice->status === 'cancelled' || blank($invoice->billingName())) {
+            return back()->with('error', 'Gunakan invoice aktif dan isi nama penerima sebelum membuat satu paket dokumen SPJ.');
+        }
+
+        return $this->generatePackage($request, $invoice, $invoice);
+    }
+
+    private function generatePackage(Request $request, Project|Invoice $source, Invoice $invoice)
+    {
+        $project = $source instanceof Project ? $source : null;
+        $company = CompanySetting::first();
+        $client = $project?->client ?? $invoice->client;
+        $taxRate = $company?->usesUmkmFinal() ? (float) $company->income_tax_rate : 0;
+        $taxAmount = (float) ($invoice->income_tax_base ?: $invoice->grand_total) * $taxRate / 100;
+        $documentDate = $invoice->invoice_date ?? $invoice->created_at ?? today();
+        $metadata = $project ? null : [
+            'recipient_name' => $invoice->billingName(),
+            'recipient_address' => $invoice->billingAddress(),
+            'invoice_reference' => $invoice->invoice_number,
+        ];
+
+        $created = DB::transaction(function () use ($request, $project, $source, $company, $invoice, $client, $taxRate, $taxAmount, $documentDate, $metadata) {
+            $source->newQuery()->whereKey($source->id)->lockForUpdate()->firstOrFail();
+            if (!$project) {
+                $this->ensureStandaloneInvoice($invoice->refresh());
+                abort_if($invoice->status === 'cancelled', 422, 'Pembuatan paket membutuhkan invoice aktif.');
+            }
+
+            $source->procurementPackage()->firstOrCreate([], [
                 'package_type' => 'direct',
                 'procurement_method' => 'non_siplah',
                 'status' => 'documents',
                 'contract_value' => $invoice->grand_total,
                 'target_fee_percent' => 10,
-                'income_tax_rate' => $company?->usesUmkmFinal()
-                    ? $company->income_tax_rate
-                    : 0,
-                'income_tax_amount' => $company?->usesUmkmFinal()
-                    ? (float) $invoice->income_tax_base * (float) $company->income_tax_rate / 100
-                    : 0,
-                'tax_collection_method' => $invoice->income_tax_withheld
-                    ? 'withheld'
-                    : 'self_paid',
+                'income_tax_rate' => $taxRate,
+                'income_tax_amount' => $taxAmount,
+                'tax_collection_method' => $invoice->income_tax_withheld ? 'withheld' : 'self_paid',
                 'management_fee_amount' => $invoice->grand_total,
-                'net_profit' => (float) $invoice->grand_total
-                    - ($company?->usesUmkmFinal()
-                        ? (float) $invoice->income_tax_base * (float) $company->income_tax_rate / 100
-                        : 0),
-            ],
-        );
+                'net_profit' => (float) $invoice->grand_total - $taxAmount,
+            ]);
 
-        $documentDate = $invoice?->invoice_date
-            ?? $invoice?->created_at
-            ?? now();
-        $created = 0;
-
-        DB::transaction(function () use ($request, $project, $company, $invoice, $documentDate, &$created) {
+            $created = 0;
             $types = ProcurementDocument::packageTypes($invoice->goodsItems()->exists());
             foreach (array_keys($types) as $type) {
-                if ($project->procurementDocuments()->where('type', $type)->exists()) {
+                if ($source->procurementDocuments()->where('type', $type)->exists()) {
                     continue;
                 }
 
                 $document = ProcurementDocument::create([
-                    'project_id' => $project->id,
-                    'invoice_id' => $invoice?->id,
+                    'project_id' => $project?->id,
+                    'invoice_id' => $invoice->id,
                     'created_by' => $request->user()->id,
                     'type' => $type,
                     'document_number' => 'TEMP-'.Str::uuid(),
                     'document_date' => ($type === 'delivery_note' ? today() : $documentDate)->toDateString(),
                     'status' => 'ready',
-                    'subject' => $project->title,
-                    'amount' => $invoice?->total_due ?? $project->budget,
-                    'school_signer_name' => $project->client?->authorized_official_name,
-                    'school_signer_title' => $project->client?->authorized_official_title,
+                    'subject' => $project?->title,
+                    'amount' => $invoice->total_due,
+                    'school_signer_name' => $client?->authorized_official_name,
+                    'school_signer_title' => $client?->authorized_official_title,
                     'provider_signer_name' => $company?->director_name,
                     'provider_signer_title' => $company?->director_title,
                     'transaction_method' => 'non_siplah',
-                    'provider_tax_status' => $invoice->income_tax_scheme === 'umkm_final'
-                        ? 'umkm_final'
-                        : $invoice->provider_tax_status,
-                    'tax_base' => $invoice->income_tax_base,
-                    'vat_amount' => $invoice->vat,
-                    'income_tax_amount' => $invoice->income_tax_amount,
+                    'provider_tax_status' => $invoice->income_tax_scheme === 'umkm_final' ? 'umkm_final' : $invoice->provider_tax_status,
+                    'tax_base' => $invoice->income_tax_base ?? 0,
+                    'vat_amount' => $invoice->vat ?? 0,
+                    'income_tax_amount' => $invoice->income_tax_amount ?? 0,
                     'terms' => $this->defaultTerms($type),
+                    'metadata' => $metadata,
                 ]);
-
                 $document->assignAutomaticNumber();
                 $created++;
             }
+
+            return $created;
         });
 
         return redirect()
-            ->route('procurement-documents.index', ['project_id' => $project->id])
-            ->with(
-                'success',
-                $created > 0
-                    ? $created.' dokumen pendukung SPJ berhasil dibuat.'
-                    : 'Semua jenis dokumen untuk project ini sudah tersedia.',
-            );
+            ->route('procurement-documents.index', $project ? ['project_id' => $project->id] : ['invoice_id' => $invoice->id])
+            ->with('success', $created > 0
+                ? $created.' dokumen pendukung SPJ berhasil dibuat.'
+                : 'Semua jenis dokumen untuk sumber ini sudah tersedia.');
+    }
+
+    private function ensureStandaloneInvoice(Invoice $invoice): void
+    {
+        abort_if($invoice->project_id, 404, 'Invoice ini menggunakan Paket SPJ proyek.');
+    }
+
+    public function destroyInvoicePackage(Invoice $invoice)
+    {
+        $this->ensureStandaloneInvoice($invoice);
+
+        [$signedPaths, $filePaths] = DB::transaction(function () use ($invoice) {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $this->ensureStandaloneInvoice($invoice);
+            $package = $invoice->procurementPackage;
+            $signedPaths = $invoice->standaloneProcurementDocuments()->whereNotNull('signed_file_path')->pluck('signed_file_path')->all();
+            $filePaths = $package ? $package->files()->pluck('file_path')->all() : [];
+
+            $invoice->standaloneProcurementDocuments()->delete();
+            $package?->delete();
+
+            return [$signedPaths, $filePaths];
+        });
+
+        if ($signedPaths) {
+            Storage::disk('public')->delete($signedPaths);
+        }
+        if ($filePaths) {
+            Storage::disk('local')->delete($filePaths);
+        }
+
+        return to_route('procurement-documents.packages', ['source' => 'invoice'])
+            ->with('success', 'Paket dan dokumen SPJ invoice berhasil dihapus.');
     }
 
     public function destroyProjectPackage(Project $project)
@@ -698,7 +776,9 @@ class ProcurementDocumentController extends Controller
 
     public function destroy(ProcurementDocument $procurementDocument)
     {
-        $projectId = $procurementDocument->project_id;
+        $source = $procurementDocument->project_id
+            ? ['project_id' => $procurementDocument->project_id]
+            : ['invoice_id' => $procurementDocument->invoice_id];
 
         if ($procurementDocument->signed_file_path) {
             Storage::disk('public')->delete($procurementDocument->signed_file_path);
@@ -707,7 +787,7 @@ class ProcurementDocumentController extends Controller
         $procurementDocument->delete();
 
         return redirect()
-            ->route('procurement-documents.index', ['project_id' => $projectId])
+            ->route('procurement-documents.index', $source)
             ->with('success', 'Dokumen rekanan berhasil dihapus.');
     }
 
@@ -716,8 +796,10 @@ class ProcurementDocumentController extends Controller
         ?ProcurementDocument $document = null,
     ): array {
         $data = $request->validate([
-            'project_id' => 'required|exists:projects,id',
-            'invoice_id' => 'nullable|required_if:type,delivery_note|exists:invoices,id',
+            'project_id' => 'nullable|required_without:invoice_id|exists:projects,id',
+            'invoice_id' => 'nullable|required_without:project_id|required_if:type,delivery_note|exists:invoices,id',
+            'recipient_name' => 'nullable|string|max:255',
+            'recipient_address' => 'nullable|string|max:1000',
             'delivery_address' => 'nullable|string|max:1000',
             'type' => ['required', Rule::in(array_keys(ProcurementDocument::TYPES))],
             'document_number' => [
@@ -748,85 +830,95 @@ class ProcurementDocumentController extends Controller
             'notes' => 'nullable|string',
         ]);
 
+        return $data;
+    }
+
+    private function selectableInvoices(?int $currentInvoiceId = null)
+    {
+        return Invoice::with(['client', 'project.client'])
+            ->where(fn ($query) => $query->where('status', '!=', 'cancelled')->orWhere('id', $currentInvoiceId))
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    private function applySourceData(array $data, ?ProcurementDocument $document): array
+    {
+        $invoice = isset($data['invoice_id'])
+            ? Invoice::with('client')->lockForUpdate()->findOrFail($data['invoice_id'])
+            : null;
+        $projectId = isset($data['project_id']) ? (int) $data['project_id'] : null;
+        $metadata = $document?->metadata ?? [];
+
+        if ($invoice && $projectId && $invoice->project_id !== $projectId) {
+            throw ValidationException::withMessages(['invoice_id' => 'Invoice tidak terhubung dengan proyek yang dipilih.']);
+        }
+
+        $projectId ??= $invoice?->project_id;
+        if ($document && ($projectId !== $document->project_id
+            || (!$projectId && $invoice?->id !== $document->invoice_id))) {
+            throw ValidationException::withMessages(['invoice_id' => 'Invoice sumber dokumen yang sudah disimpan tidak dapat diganti.']);
+        }
+
+        if ($invoice && $invoice->status === 'cancelled'
+            && ($document?->invoice_id !== $invoice->id || $document?->type !== $data['type'])) {
+            throw ValidationException::withMessages(['invoice_id' => 'Pilih invoice aktif untuk membuat dokumen.']);
+        }
+
+        if ($data['type'] === 'delivery_note' && !$invoice?->goodsItems()->exists()) {
+            throw ValidationException::withMessages(['invoice_id' => 'Pilih invoice yang memiliki item berjenis Barang untuk Surat Jalan.']);
+        }
+
+        $project = $projectId ? Project::with('client')->findOrFail($projectId) : null;
+        if (!$project) {
+            $recipient = $invoice?->billingName() ?: ($data['recipient_name'] ?? null);
+            if (blank($recipient)) {
+                throw ValidationException::withMessages(['recipient_name' => 'Isi nama penerima untuk dokumen tanpa proyek.']);
+            }
+
+            $metadata['recipient_name'] = $recipient;
+            $metadata['recipient_address'] = $invoice?->billingAddress() ?: ($data['recipient_address'] ?? null);
+            $metadata['invoice_reference'] = $invoice?->invoice_number;
+        } else {
+            unset($metadata['recipient_name'], $metadata['recipient_address'], $metadata['invoice_reference']);
+        }
+
         if ($data['type'] === 'delivery_note') {
-            $data['metadata'] = array_replace($document?->metadata ?? [], [
-                'delivery_address' => $data['delivery_address'] ?? null,
-            ]);
-        }
-        unset($data['delivery_address']);
-
-        return $data;
-    }
-
-    private function ensureInvoiceBelongsToProject(array $data): void
-    {
-        if (empty($data['invoice_id'])) {
-            return;
+            $metadata['delivery_address'] = $data['delivery_address'] ?? null;
+        } else {
+            unset($metadata['delivery_address']);
         }
 
-        $invoice = Invoice::whereKey($data['invoice_id'])
-            ->where('project_id', $data['project_id'])
-            ->first();
+        unset($data['recipient_name'], $data['recipient_address'], $data['delivery_address']);
+        $data['project_id'] = $projectId;
+        $data['invoice_id'] = $invoice?->id;
+        $data['metadata'] = $metadata ?: null;
 
-        if (!$invoice) {
-            throw ValidationException::withMessages([
-                'invoice_id' => 'Invoice tidak terhubung dengan project yang dipilih.',
-            ]);
-        }
-
-        if ($data['type'] === 'delivery_note'
-            && ($invoice->status === 'cancelled' || !$invoice->goodsItems()->exists())) {
-            throw ValidationException::withMessages([
-                'invoice_id' => 'Pilih invoice aktif yang memiliki item berjenis Barang untuk membuat Surat Jalan.',
-            ]);
-        }
-    }
-
-    private function applyDefaultSigners(array $data): array
-    {
-        $project = Project::with('client')->findOrFail($data['project_id']);
+        $client = $project?->client ?? $invoice?->client;
         $company = CompanySetting::first();
+        $data['school_signer_name'] = ($data['school_signer_name'] ?? null) ?: $client?->authorized_official_name;
+        $data['school_signer_title'] = ($data['school_signer_title'] ?? null) ?: $client?->authorized_official_title;
+        $data['provider_signer_name'] = ($data['provider_signer_name'] ?? null) ?: $company?->director_name;
+        $data['provider_signer_title'] = ($data['provider_signer_title'] ?? null) ?: $company?->director_title;
 
-        $data['school_signer_name'] = ($data['school_signer_name'] ?? null)
-            ?: $project->client?->authorized_official_name;
-        $data['school_signer_title'] = ($data['school_signer_title'] ?? null)
-            ?: $project->client?->authorized_official_title;
-        $data['provider_signer_name'] = ($data['provider_signer_name'] ?? null)
-            ?: $company?->director_name;
-        $data['provider_signer_title'] = ($data['provider_signer_title'] ?? null)
-            ?: $company?->director_title;
+        if ($invoice) {
+            if ($data['type'] !== 'delivery_note') {
+                $data['document_date'] = ($invoice->invoice_date ?? $invoice->created_at ?? now())->toDateString();
+            }
 
-        return $data;
-    }
-
-    private function applyInvoiceData(array $data): array
-    {
-        if (empty($data['invoice_id'])) {
-            return $data;
+            $data['amount'] = $invoice->total_due;
+            $data['provider_tax_status'] = $invoice->income_tax_scheme === 'umkm_final' ? 'umkm_final' : $invoice->provider_tax_status;
+            $data['tax_base'] = $invoice->income_tax_base ?? 0;
+            $data['vat_amount'] = $invoice->vat ?? 0;
+            $data['income_tax_amount'] = $invoice->income_tax_amount ?? 0;
         }
-
-        $invoice = Invoice::findOrFail($data['invoice_id']);
-        $invoiceDate = $invoice->invoice_date
-            ?? $invoice->created_at
-            ?? now();
-
-        if ($data['type'] !== 'delivery_note') {
-            $data['document_date'] = $invoiceDate->toDateString();
-        }
-        $data['amount'] = $invoice->total_due;
-        $data['provider_tax_status'] = $invoice->income_tax_scheme === 'umkm_final'
-            ? 'umkm_final'
-            : $invoice->provider_tax_status;
-        $data['tax_base'] = $invoice->income_tax_base;
-        $data['vat_amount'] = $invoice->vat;
-        $data['income_tax_amount'] = $invoice->income_tax_amount;
 
         return $data;
     }
 
     private function notifyClientWhenReady(ProcurementDocument $document): void
     {
-        if (!in_array($document->status, ['ready', 'awaiting_signature', 'signed', 'paid', 'archived'], true)) {
+        if (!$document->project_id || !in_array($document->status, ['ready', 'awaiting_signature', 'signed', 'paid', 'archived'], true)) {
             return;
         }
 

@@ -423,6 +423,17 @@ Route::prefix('admin')
             [App\Http\Controllers\Admin\ProcurementDocumentController::class, 'updatePackage']
         )->name('procurement-documents.packages.update');
 
+        Route::prefix('procurement-packages/invoice/{invoice}')
+            ->name('procurement-documents.invoice.')
+            ->controller(App\Http\Controllers\Admin\ProcurementDocumentController::class)
+            ->group(function () {
+                Route::get('/edit', 'editInvoicePackage')->name('settings');
+                Route::put('/', 'updateInvoicePackage')->name('settings.update');
+                Route::get('/pdf', 'invoicePackage')->name('pdf');
+                Route::post('/generate', 'generateInvoicePackage')->name('generate');
+                Route::delete('/', 'destroyInvoicePackage')->name('destroy');
+            });
+
         Route::post(
             '/procurement-packages/{procurementPackage}/files',
             [App\Http\Controllers\Admin\ProcurementDocumentController::class, 'uploadPackageFile']

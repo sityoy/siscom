@@ -310,7 +310,17 @@ class Invoice extends Model
         );
     }
 
-    public function procurementDocuments()
+    public function procurementPackage(): HasOne
+    {
+        return $this->hasOne(ProcurementPackage::class);
+    }
+
+    public function standaloneProcurementDocuments(): HasMany
+    {
+        return $this->procurementDocuments()->whereNull('project_id');
+    }
+
+    public function procurementDocuments(): HasMany
     {
         return $this->hasMany(ProcurementDocument::class);
     }

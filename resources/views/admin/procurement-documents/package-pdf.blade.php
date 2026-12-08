@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Paket SPJ - {{ $project->title }}</title>
+    <title>Paket SPJ - {{ $packageTitle }}</title>
     <style>
         @page { margin: 18mm; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #172033; line-height: 1.5; }
@@ -56,16 +56,15 @@
         'partial' => 'DIBAYAR SEBAGIAN',
         'cancelled' => 'DIBATALKAN',
     ];
-    $procurementPackage = $project->procurementPackage;
 @endphp
 
 @include('admin.procurement-documents._company-letterhead')
 
 <div class="cover">
     <h1>PAKET DOKUMEN PENDUKUNG SPJ</h1>
-    <h2>{{ $project->title }}</h2>
+    <h2>{{ $packageTitle }}</h2>
     <div class="cover-box">
-        <strong>{{ $project->client->name }}</strong><br><br>
+        <strong>{{ $recipient ?: 'Penerima belum diisi' }}</strong><br><br>
         Invoice Acuan: {{ $packageInvoice->invoice_number }}<br>
         Nilai Kontrak dari Invoice: Rp {{ number_format($packageInvoice->grand_total, 0, ',', '.') }}<br>
         Tanggal Invoice: {{ $packageDate->locale('id')->translatedFormat('d F Y') }}<br>
@@ -84,7 +83,7 @@
 <table class="checklist">
     <thead><tr><th width="8%">No.</th><th>Dokumen</th><th>Nomor</th><th width="18%">Status</th></tr></thead>
     <tbody>
-        @forelse($project->procurementDocuments as $document)
+        @forelse($documents as $document)
             <tr>
                 <td class="text-center">{{ $loop->iteration }}</td>
                 <td>{{ $document->type_label }}</td>
@@ -94,9 +93,9 @@
         @empty
             <tr><td colspan="4" class="text-center">Belum ada dokumen rekanan.</td></tr>
         @endforelse
-        @foreach($project->invoices as $invoice)
+        @foreach($invoices as $invoice)
             <tr>
-                <td class="text-center">{{ $project->procurementDocuments->count() + $loop->iteration }}</td>
+                <td class="text-center">{{ $documents->count() + $loop->iteration }}</td>
                 <td>Invoice</td>
                 <td>{{ $invoice->invoice_number }}</td>
                 <td>{{ $invoiceStatusLabels[$invoice->status] ?? strtoupper($invoice->status) }}</td>
@@ -105,15 +104,15 @@
     </tbody>
 </table>
 
-@foreach($project->procurementDocuments as $document)
+@foreach($documents as $document)
     @php($schoolIssued = in_array($document->type, ['purchase_order', 'work_order'], true))
     <div class="page-break"></div>
     @if($schoolIssued)
         <table class="header">
             <tr>
                 <td class="company" style="text-align:center;">
-                    <h1>{{ $project->client->name }}</h1>
-                    <p>{{ $project->client->address }}</p>
+                    <h1>{{ $document->recipientName() }}</h1>
+                    <p>{{ $document->recipientAddress() }}</p>
                     <p>Dokumen sekolah — wajib diperiksa dan disahkan oleh pihak sekolah</p>
                 </td>
             </tr>
@@ -124,7 +123,7 @@
     @include('admin.procurement-documents._pdf-body', ['document' => $document])
 @endforeach
 
-@foreach($project->invoices as $invoice)
+@foreach($invoices as $invoice)
     <div class="page-break"></div>
     <h2 class="text-center">RINGKASAN INVOICE</h2>
     <table class="meta-table">

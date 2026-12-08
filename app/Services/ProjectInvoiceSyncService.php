@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\ProcurementDocument;
+use App\Models\ProcurementPackage;
 use App\Models\Project;
 
 class ProjectInvoiceSyncService
@@ -90,6 +91,14 @@ class ProjectInvoiceSyncService
 
         if ($invoice->project) {
             $this->syncProjectPackage($invoice->project);
+
+            return;
+        }
+
+        if ($invoice->status !== 'cancelled') {
+            $invoice->standaloneProcurementDocuments()->where('type', '!=', 'delivery_note')
+                ->update($this->invoiceDocumentValues($invoice));
+            $this->syncPackageCosts($invoice->procurementPackage, $invoice);
         }
     }
 
@@ -104,25 +113,29 @@ class ProjectInvoiceSyncService
             return;
         }
 
-        $invoiceDate = $invoice->invoice_date
-            ?? $invoice->created_at
-            ?? now();
-
-        $packageDocuments->update([
+        $packageDocuments->update($this->invoiceDocumentValues($invoice) + [
             'invoice_id' => $invoice->id,
-            'document_date' => $invoiceDate->toDateString(),
             'subject' => $project->title,
+        ]);
+        $this->syncPackageCosts($project->procurementPackage, $invoice);
+    }
+
+    private function invoiceDocumentValues(Invoice $invoice): array
+    {
+        return [
+            'document_date' => ($invoice->invoice_date ?? $invoice->created_at ?? now())->toDateString(),
             'amount' => $invoice->total_due,
             'provider_tax_status' => $invoice->income_tax_scheme === 'umkm_final'
                 ? 'umkm_final'
                 : $invoice->provider_tax_status,
-            'tax_base' => $invoice->income_tax_base,
-            'vat_amount' => $invoice->vat,
-            'income_tax_amount' => $invoice->income_tax_amount,
-        ]);
+            'tax_base' => $invoice->income_tax_base ?? 0,
+            'vat_amount' => $invoice->vat ?? 0,
+            'income_tax_amount' => $invoice->income_tax_amount ?? 0,
+        ];
+    }
 
-        $package = $project->procurementPackage;
-
+    private function syncPackageCosts(?ProcurementPackage $package, Invoice $invoice): void
+    {
         if ($package) {
             $contractValue = (float) $invoice->grand_total;
             $vendorCost = $package->package_type === 'third_party'

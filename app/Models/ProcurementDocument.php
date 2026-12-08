@@ -144,10 +144,42 @@ class ProcurementDocument extends Model
         return $this->type === 'delivery_note' ? $items->where('item_type', 'goods')->values() : $items;
     }
 
+    public function recipientName(): ?string
+    {
+        return ($this->metadata['recipient_name'] ?? null)
+            ?: ($this->project?->client?->name ?: $this->invoice?->billingName());
+    }
+
+    public function recipientAddress(): ?string
+    {
+        return ($this->metadata['recipient_address'] ?? null)
+            ?: ($this->project?->client?->address ?: $this->invoice?->billingAddress());
+    }
+
+    public function recipientSignatureName(): ?string
+    {
+        return $this->project?->client?->signatureCompanyName() ?: $this->recipientName();
+    }
+
+    public function sourceTitle(): string
+    {
+        return $this->project?->title ?? $this->subject ?? 'Invoice '.$this->invoiceReference();
+    }
+
+    public function invoiceReference(): ?string
+    {
+        return $this->invoice?->invoice_number ?? ($this->metadata['invoice_reference'] ?? null);
+    }
+
+    public function sourcePackage(): ?ProcurementPackage
+    {
+        return $this->project?->procurementPackage ?? $this->invoice?->procurementPackage;
+    }
+
     public function deliveryAddress(): ?string
     {
         return ($this->metadata['delivery_address'] ?? null)
-            ?: ($this->invoice?->billingAddress() ?: $this->project?->client?->address);
+            ?: ($this->invoice?->billingAddress() ?: $this->recipientAddress());
     }
 
     public function assignAutomaticNumber(): void

@@ -70,7 +70,7 @@
                 {{ $activeType ? 'Daftar dokumen dipisahkan berdasarkan jenis agar mudah diperiksa dan diarsipkan.' : 'Kelola surat, BAST, kwitansi, perpajakan, dan paket SPJ per project.' }}
             </small>
         </div>
-        <a href="{{ route('procurement-documents.create', array_filter(['project_id' => request('project_id'), 'type' => $activeType])) }}"
+        <a href="{{ route('procurement-documents.create', array_filter(['project_id' => request('project_id'), 'invoice_id' => request('invoice_id'), 'type' => $activeType])) }}"
            class="btn btn-primary">
             <i class="fas fa-plus mr-1"></i> Buat Dokumen
         </a>
@@ -82,6 +82,9 @@
         @endif
 
         <form method="GET" class="row mb-4">
+            @if(request()->filled('invoice_id'))
+                <input type="hidden" name="invoice_id" value="{{ request('invoice_id') }}">
+            @endif
             <div class="col-md-5 mb-2">
                 <label>Project</label>
                 <select name="project_id" class="form-control">
@@ -177,8 +180,8 @@
                             </td>
                             <td>{{ $document->type_label }}</td>
                             <td>
-                                <strong>{{ $document->project->client->name }}</strong>
-                                <small class="d-block text-muted">{{ $document->project->title }}</small>
+                                <strong>{{ $document->recipientName() ?: '—' }}</strong>
+                                <small class="d-block text-muted">{{ $document->project?->title ?? ($document->invoiceReference() ? 'Invoice '.$document->invoiceReference() : 'Tanpa proyek') }}</small>
                             </td>
                             <td>Rp {{ number_format($document->amount, 0, ',', '.') }}</td>
                             <td>

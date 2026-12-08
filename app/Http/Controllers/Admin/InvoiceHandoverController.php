@@ -19,14 +19,16 @@ class InvoiceHandoverController extends Controller
     {
         $invoice->load(['client', 'project', 'items', 'handover']);
 
-        if (!$invoice->handover && $invoice->project) {
+        if (!$invoice->handover) {
             $document = $invoice->procurementDocuments()->where('type', 'handover')
                 ->where('project_id', $invoice->project_id)->latest('id')->first();
 
             if ($document) {
                 return to_route('procurement-documents.show', $document);
             }
+        }
 
+        if (!$invoice->handover && $invoice->project) {
             if ($invoice->status === 'cancelled') {
                 return $this->cancelledInvoice();
             }

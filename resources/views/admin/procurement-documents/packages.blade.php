@@ -27,32 +27,42 @@
 
 <div class="card mb-4">
     <div class="card-body py-2">
+        <ul class="nav nav-pills mb-3">
+            <li class="nav-item"><a class="nav-link {{ !$standalone ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['mode' => $mode]) }}">Proyek</a></li>
+            <li class="nav-item"><a class="nav-link {{ $standalone ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['source' => 'invoice', 'mode' => $mode]) }}">Invoice Tanpa Proyek</a></li>
+        </ul>
         <ul class="nav nav-pills">
-            <li class="nav-item"><a class="nav-link {{ !$mode ? 'active' : '' }}" href="{{ route('procurement-documents.packages') }}">Semua Paket</a></li>
-            <li class="nav-item"><a class="nav-link {{ $mode === 'direct' ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['mode' => 'direct']) }}">Dikerjakan SIS.COM</a></li>
-            <li class="nav-item"><a class="nav-link {{ $mode === 'third_party' ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['mode' => 'third_party']) }}">Rekanan / Vendor</a></li>
+            <li class="nav-item"><a class="nav-link {{ !$mode ? 'active' : '' }}" href="{{ route('procurement-documents.packages', $standalone ? ['source' => 'invoice'] : []) }}">Semua Paket</a></li>
+            <li class="nav-item"><a class="nav-link {{ $mode === 'direct' ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['mode' => 'direct', 'source' => $standalone ? 'invoice' : null]) }}">Dikerjakan SIS.COM</a></li>
+            <li class="nav-item"><a class="nav-link {{ $mode === 'third_party' ? 'active' : '' }}" href="{{ route('procurement-documents.packages', ['mode' => 'third_party', 'source' => $standalone ? 'invoice' : null]) }}">Rekanan / Vendor</a></li>
         </ul>
     </div>
 </div>
 
 <div class="row">
-    @forelse($projects as $project)
+    @forelse($sources as $source)
         @php
-            $invoice = $project->invoices->first();
-            $deliveryNote = $project->procurementDocuments->firstWhere('type', 'delivery_note');
+            $project = $standalone ? null : $source;
+            $invoice = $standalone ? $source : $source->invoices->first();
+            $documents = $source->procurementDocuments;
+            $deliveryNote = $documents->firstWhere('type', 'delivery_note');
+            $sourceFilter = $project ? ['project_id' => $project->id] : ['invoice_id' => $invoice->id];
+            $settingsUrl = route($project ? 'procurement-documents.packages.edit' : 'procurement-documents.invoice.settings', $source);
+            $generateUrl = route($project ? 'procurement-documents.generate' : 'procurement-documents.invoice.generate', $source);
+            $pdfUrl = route($project ? 'procurement-documents.package' : 'procurement-documents.invoice.pdf', $source);
             $packageTypes = \App\Models\ProcurementDocument::packageTypes((bool) $invoice->goods_items_exists || $deliveryNote !== null);
             $requiredDocumentCount = count($packageTypes);
-            $documentCount = $project->procurementDocuments->pluck('type')->unique()->intersect(array_keys($packageTypes))->count();
+            $documentCount = $documents->pluck('type')->unique()->intersect(array_keys($packageTypes))->count();
             $percentage = (int) round(($documentCount / $requiredDocumentCount) * 100);
-            $package = $project->procurementPackage;
+            $package = $source->procurementPackage;
         @endphp
 
         <div class="col-xl-6 mb-4">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-start">
                     <div>
-                        <h5 class="font-weight-bold mb-1">{{ $project->title }}</h5>
-                        <span class="text-muted">{{ $project->client->name }}</span>
+                        <h5 class="font-weight-bold mb-1">{{ $project?->title ?? ('Invoice '.$invoice->invoice_number) }}</h5>
+                        <span class="text-muted">{{ $project?->client?->name ?? $invoice->billingName() ?? 'Penerima belum diisi' }}</span>
                         <div class="mt-2">
                             <span class="badge badge-{{ $package?->package_type === 'third_party' ? 'warning' : 'primary' }} p-2">
                                 {{ $package?->type_label ?? 'SPJ Dikerjakan SIS.COM' }}
@@ -113,7 +123,7 @@
 
                     <div class="mb-3">
                         @foreach($packageTypes as $type => $label)
-                            @php($available = $project->procurementDocuments->contains('type', $type))
+                            @php($available = $documents->contains('type', $type))
                             <span class="badge badge-{{ $available ? 'success' : 'light' }} border mr-1 mb-1 p-2">
                                 <i class="fas fa-{{ $available ? 'check' : 'minus' }} mr-1"></i>{{ $label }}
                             </span>
@@ -121,36 +131,47 @@
                     </div>
 
                     <div class="d-flex flex-wrap">
-                        <a href="{{ route('procurement-documents.packages.edit', $project) }}"
+                        <a href="{{ $settingsUrl }}"
                            class="btn btn-warning mr-2 mb-2">
                             <i class="fas fa-sliders-h mr-1"></i> Atur Jenis & Fee
                         </a>
-                        <a href="{{ route('procurement-documents.index', ['project_id' => $project->id]) }}"
+                        <a href="{{ route('procurement-documents.index', $sourceFilter) }}"
                            class="btn btn-outline-info mr-2 mb-2">
                             <i class="fas fa-folder-open mr-1"></i> Buka Dokumen
                         </a>
 
-                        <form method="POST" action="{{ route('procurement-documents.generate', $project) }}" class="mr-2 mb-2"
-                              onsubmit="return confirm('Buat seluruh dokumen SPJ yang masih belum tersedia?')">
-                            @csrf
-                            <button class="btn btn-outline-primary">
-                                <i class="fas fa-magic mr-1"></i> {{ $documentCount ? 'Lengkapi Paket' : 'Buat Paket' }}
-                            </button>
-                        </form>
+                        @if($invoice->status !== 'cancelled')
+                            <form method="POST" action="{{ $generateUrl }}" class="mr-2 mb-2"
+                                  onsubmit="return confirm('Buat seluruh dokumen SPJ yang masih belum tersedia?')">
+                                @csrf
+                                <button class="btn btn-outline-primary">
+                                    <i class="fas fa-magic mr-1"></i> {{ $documentCount ? 'Lengkapi Paket' : 'Buat Paket' }}
+                                </button>
+                            </form>
+                        @endif
 
                         @if($deliveryNote)
                             <a href="{{ route('procurement-documents.show', $deliveryNote) }}" class="btn btn-outline-info mr-2 mb-2">
                                 <i class="fas fa-truck mr-1"></i> Surat Jalan
                             </a>
-                        @elseif($invoice->goods_items_exists)
-                            <a href="{{ route('procurement-documents.create', ['type' => 'delivery_note', 'project_id' => $project->id, 'invoice_id' => $invoice->id]) }}"
+                        @elseif($invoice->goods_items_exists && $invoice->status !== 'cancelled')
+                            <a href="{{ route('procurement-documents.create', ['type' => 'delivery_note', 'invoice_id' => $invoice->id] + $sourceFilter) }}"
                                class="btn btn-outline-info mr-2 mb-2">
                                 <i class="fas fa-truck mr-1"></i> Buat Surat Jalan
                             </a>
                         @endif
 
+                        @if($standalone && ($documentCount > 0 || $package))
+                            <form method="POST" action="{{ route('procurement-documents.invoice.destroy', $invoice) }}" class="mr-2 mb-2"
+                                  onsubmit="return confirm('Hapus pengaturan paket, dokumen SPJ, dan lampirannya? Invoice akan tetap tersimpan.')">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-outline-danger">Hapus Paket SPJ</button>
+                            </form>
+                        @endif
+
                         @if($documentCount > 0)
-                            <a href="{{ route('procurement-documents.package', $project) }}"
+                            <a href="{{ $pdfUrl }}"
                                target="_blank" class="btn btn-danger mb-2">
                                 <i class="fas fa-file-pdf mr-1"></i> Cetak Paket PDF
                             </a>
@@ -161,11 +182,11 @@
         </div>
     @empty
         <div class="col-12">
-            <div class="card"><div class="card-body text-center text-muted py-5">Belum ada project yang memiliki invoice aktif.</div></div>
+            <div class="card"><div class="card-body text-center text-muted py-5">{{ $standalone ? 'Belum ada invoice aktif tanpa proyek.' : 'Belum ada proyek yang memiliki invoice aktif.' }}</div></div>
         </div>
     @endforelse
 </div>
 
-@include('layouts.partials.pagination', ['paginator' => $projects])
+@include('layouts.partials.pagination', ['paginator' => $sources])
 
 @endsection
