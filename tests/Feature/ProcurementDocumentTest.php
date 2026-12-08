@@ -593,6 +593,55 @@ class ProcurementDocumentTest extends TestCase
             ->assertSee('Reward Rp 250.000');
     }
 
+    public function test_invoice_links_to_its_project_handover_and_uses_its_own_scope(): void
+    {
+        [$admin, $project] = $this->createAdminAndProject();
+        $invoice = $this->createProjectInvoice($project, '2026-12-04', 'INV-PROJECT-BAST');
+        $otherInvoice = $this->createProjectInvoice($project, '2026-12-05', 'INV-PROJECT-OTHER');
+        $invoice->items()->create([
+            'description' => 'Modul pelaporan',
+            'specification' => 'Rekap nilai per kelas',
+            'qty' => 2,
+            'unit' => 'Lisensi',
+            'price' => 100000,
+            'total' => 200000,
+        ]);
+        $this->actingAs($admin);
+        $entry = route('invoices.handover.edit', $invoice);
+        $create = route('procurement-documents.create', [
+            'type' => 'handover',
+            'project_id' => $project->id,
+            'invoice_id' => $invoice->id,
+        ]);
+        $this->get($entry)->assertRedirect($create);
+        $this->get($create)->assertOk()->assertSee('Rekap nilai per kelas');
+
+        $this->post(route('procurement-documents.store'), [
+            'project_id' => $project->id,
+            'invoice_id' => $invoice->id,
+            'type' => 'handover',
+            'document_date' => '2026-12-04',
+            'status' => 'ready',
+            'amount' => 200000,
+        ])->assertSessionHasNoErrors();
+        $document = ProcurementDocument::sole();
+        $this->assertSame($invoice->id, $document->invoice_id);
+        $this->get($entry)->assertRedirect(route('procurement-documents.show', $document));
+        $this->get(route('procurement-documents.show', $document))->assertOk()->assertSee('2 Lisensi');
+        $this->get(route('procurement-documents.pdf', $document))->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertDatabaseCount('invoice_handovers', 0);
+
+        $unlinked = $document->replicate();
+        $unlinked->fill(['invoice_id' => null, 'document_number' => 'BAST-LAMA'])->save();
+        $edit = route('procurement-documents.edit', [
+            'procurementDocument' => $unlinked,
+            'invoice_id' => $otherInvoice->id,
+        ]);
+        $this->get(route('invoices.handover.edit', $otherInvoice))->assertRedirect($edit);
+        $this->get($edit)->assertOk()->assertSee('Ruang Lingkup Serah Terima');
+    }
+
     private function createAdminAndProject(bool $withClientUser = false): array
     {
         $adminRole = Role::create(['name' => 'super_admin']);

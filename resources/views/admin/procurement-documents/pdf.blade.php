@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>{{ $document->type_label }} - {{ $document->document_number }}</title>
+    <title>{{ isset($handover) ? "Berita Acara Serah Terima - ".$handover->number : $document->type_label." - ".$document->document_number }}</title>
     <style>
         @page { margin: 18mm 18mm 16mm; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 10.5px; color: #172033; line-height: 1.55; }
@@ -46,7 +46,7 @@
     $configuredLogo = $company?->logo ? storage_path('app/public/'.$company->logo) : null;
     $defaultLogo = public_path('logo/siscombg2.png');
     $logoPath = $configuredLogo && file_exists($configuredLogo) ? $configuredLogo : $defaultLogo;
-    $schoolIssued = in_array($document->type, ['purchase_order', 'work_order'], true);
+    $schoolIssued = isset($document) && in_array($document->type, ['purchase_order', 'work_order'], true);
 @endphp
 
 @if($schoolIssued)
@@ -63,7 +63,11 @@
     @include('admin.procurement-documents._company-letterhead')
 @endif
 
-@include('admin.procurement-documents._pdf-body')
+@if(isset($document))
+    @include('admin.procurement-documents._pdf-body')
+@else
+    @yield('document-body')
+@endif
 
 <div class="footer">
     @if($schoolIssued)

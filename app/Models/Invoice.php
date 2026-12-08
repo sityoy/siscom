@@ -286,6 +286,11 @@ class Invoice extends Model
         return $this->hasOne(Agreement::class);
     }
 
+    public function handover(): HasOne
+    {
+        return $this->hasOne(InvoiceHandover::class);
+    }
+
     public function items()
     {
         return $this->hasMany(

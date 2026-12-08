@@ -73,7 +73,7 @@
         @break
 
     @case('handover')
-        <p>Pada tanggal tersebut di atas, {{ $providerName }} telah menyerahkan hasil pekerjaan kepada {{ $client->name }}. Pihak sekolah/client menyatakan telah melakukan pemeriksaan atas hasil pekerjaan sesuai dokumen kesepakatan.</p>
+        <p>Dokumen ini mencatat serah terima barang atau jasa dari {{ $providerName }} kepada {{ $client->name }} untuk diperiksa dan disahkan oleh kedua pihak.</p>
         @break
 
     @case('payment_request')
@@ -112,6 +112,9 @@
 
 @if($document->invoice)
     <p><strong>Invoice terkait:</strong> {{ $document->invoice->invoice_number }}</p>
+    @if($document->type === 'handover')
+        @include('admin.invoice-handovers._scope', ['items' => $document->invoice->items])
+    @endif
 @endif
 
 @if($document->terms)

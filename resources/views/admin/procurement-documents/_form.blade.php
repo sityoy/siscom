@@ -203,6 +203,13 @@
     <textarea name="notes" class="form-control" rows="3">{{ old('notes', $document->notes) }}</textarea>
 </div>
 
+@if(isset($scopeInvoice))
+    <div id="handover-scope-preview" data-invoice="{{ $scopeInvoice->id }}"
+         @if((string) $selectedInvoiceId !== (string) $scopeInvoice->id || old('type', $document->type) !== 'handover') hidden @endif>
+        @include('admin.invoice-handovers._scope', ['items' => $scopeInvoice->items])
+    </div>
+@endif
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const project = document.getElementById('project_id');
@@ -272,5 +279,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     filterInvoices();
     fillSchoolSigner(false);
+
+    const scopePreview = document.getElementById('handover-scope-preview');
+    if (scopePreview) {
+        const type = document.querySelector('select[name="type"]');
+        const updateScopePreview = () => {
+            scopePreview.hidden = type.value !== 'handover' || invoice.value !== scopePreview.dataset.invoice;
+        };
+        project.addEventListener('change', updateScopePreview);
+        invoice.addEventListener('change', updateScopePreview);
+        type.addEventListener('change', updateScopePreview);
+        updateScopePreview();
+    }
 });
 </script>

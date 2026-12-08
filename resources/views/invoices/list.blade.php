@@ -153,6 +153,9 @@
                                     @if($invoice->agreement_exists || ($invoice->status !== 'cancelled' && filled($invoice->recipientName())))
                                         <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('agreements.create', $invoice) }}">{{ $invoice->agreement_exists ? 'Lihat MoU' : 'Buat MoU' }}</a>
                                     @endif
+                                    @if($invoice->handover_exists || $invoice->status !== 'cancelled')
+                                        <a class="btn btn-outline-primary btn-sm rounded-pill mb-1" href="{{ route('invoices.handover.edit', $invoice) }}">Berita Acara (BAST)</a>
+                                    @endif
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice->id) }}">
                                         @csrf
                                         @method('DELETE')
