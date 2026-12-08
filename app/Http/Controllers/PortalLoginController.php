@@ -40,7 +40,7 @@ class PortalLoginController extends Controller
             'name' => $request->user()->name, 'expires_at' => time() + 90,
         ]);
         $request->session()->forget('portal_login_state');
-        return redirect()->away('https://sityoyitsolutions.com/masuk/siscom/kembali?ticket='.$ticket)
+        return redirect()->away('https://portal.sityoyitsolutions.com/masuk/siscom/kembali?ticket='.$ticket)
             ->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
     }
 }

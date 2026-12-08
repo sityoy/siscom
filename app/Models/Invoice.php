@@ -286,6 +286,11 @@ class Invoice extends Model
         return $this->hasOne(Agreement::class);
     }
 
+    public function deliveryNote(): HasOne
+    {
+        return $this->hasOne(DeliveryNote::class);
+    }
+
     public function items()
     {
         return $this->hasMany(

@@ -31,6 +31,15 @@ Route::prefix('admin/pendaftaran-sekolah')->name('school-registrations.')
         Route::post('/tambah-modul', [SchoolRegistrationController::class, 'addModules'])->name('modules');
         Route::get('/proposal', [SchoolProposalController::class, 'form'])->name('proposal');
         Route::post('/proposal', [SchoolProposalController::class, 'pdf'])->name('proposal.pdf');
+        Route::get('/penawaran', [SchoolProposalController::class, 'offers'])->name('offers.index');
+        Route::get('/penawaran/{offer}/kesepakatan', [\App\Http\Controllers\Admin\SchoolOfferAcceptanceController::class, 'show'])
+            ->whereNumber('offer')->name('offers.acceptance');
+        Route::post('/penawaran/{offer}/kesepakatan', [\App\Http\Controllers\Admin\SchoolOfferAcceptanceController::class, 'store'])
+            ->whereNumber('offer')->name('offers.acceptance.store');
+        Route::get('/penawaran/{offer}/{format}', [SchoolProposalController::class, 'downloadOffer'])
+            ->whereNumber('offer')->whereIn('format', ['pdf', 'print', 'docx'])->name('offers.download');
+        Route::patch('/penawaran/{offer}/arsip', [SchoolProposalController::class, 'archiveOffer'])
+            ->whereNumber('offer')->name('offers.archive');
         Route::post('/tambah-cbt', [SchoolRegistrationController::class, 'addCbt'])->name('cbt');
         Route::post('/hubungkan', [SchoolRegistrationController::class, 'link'])->name('link');
         Route::patch('/{school}/layanan', [SchoolRegistrationController::class, 'updateServices'])
@@ -110,6 +119,11 @@ Route::resource(
 
 Route::prefix('admin')->middleware(['auth', 'role:super_admin'])->group(function () {
     Route::get('mou', [AgreementController::class, 'index'])->name('agreements.index');
+    Route::get('invoices/{invoice}/surat-jalan', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'show'])->name('invoices.delivery-note.show');
+    Route::post('invoices/{invoice}/surat-jalan', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'store'])->name('invoices.delivery-note.store');
+    Route::get('invoices/{invoice}/surat-jalan/pdf', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'pdf'])->name('invoices.delivery-note.pdf');
+    Route::delete('invoices/{invoice}/surat-jalan/{note}', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'destroy'])
+        ->whereNumber('note')->name('invoices.delivery-note.destroy');
     Route::get('invoices/{invoice}/mou', [AgreementController::class, 'create'])->name('agreements.create');
     Route::post('invoices/{invoice}/mou', [AgreementController::class, 'store'])->name('agreements.store');
     Route::get('mou/{agreement}', [AgreementController::class, 'show'])->name('agreements.show');
@@ -228,6 +242,9 @@ Route::prefix('client')
             '/invoices/{invoice}/pdf',
             [App\Http\Controllers\Client\InvoiceController::class, 'pdf']
         )->name('client.invoices.pdf');
+
+        Route::get('/invoices/{invoice}/surat-jalan', [\App\Http\Controllers\Admin\DeliveryNoteController::class, 'clientPdf'])
+            ->name('client.invoices.delivery-note.pdf');
 
         Route::get('/mou', [App\Http\Controllers\Client\AgreementController::class, 'index'])->name('client.agreements.index');
         Route::get('/mou/{agreementId}', [App\Http\Controllers\Client\AgreementController::class, 'show'])->whereNumber('agreementId')->name('client.agreements.show');

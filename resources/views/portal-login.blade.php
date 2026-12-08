@@ -55,7 +55,7 @@
                     </div>
                 @endforelse
             </div>
-            <p class="access-back"><a class="access-link" href="https://sityoyitsolutions.com/portal#masuk">Kembali ke halaman masuk Portal</a></p>
+            <p class="access-back"><a class="access-link" href="https://portal.sityoyitsolutions.com/portal#masuk">Kembali ke halaman masuk Portal</a></p>
         </section>
     </div>
 </main>

@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use App\Mail\InvoiceMail;
+use App\Services\DeliveryNoteNumbering;
 use App\Services\InvoiceReminderScheduler;
 use App\Services\InvoiceApprovalArtwork;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class InvoiceController extends Controller
         'client',
         'project',
         'items',
-    ])->withExists(['agreement', 'payments'])->withSum('payments as amount_paid', 'amount');
+    ])->withExists(['agreement', 'payments', 'deliveryNote'])->withSum('payments as amount_paid', 'amount');
 
     if ($request->type) {
 
@@ -169,7 +170,7 @@ class InvoiceController extends Controller
 
             'item_type' => 'required|array|min:1',
 
-            'item_type.*' => 'required|in:goods,service,rental,license,other',
+            'item_type.*' => ['required', Rule::in(array_keys(InvoiceItem::TYPES))],
 
             'specification' => 'nullable|array',
 
@@ -395,7 +396,7 @@ class InvoiceController extends Controller
                 'price' => 'required|array|min:1',
                 'price.*' => 'required|numeric|min:0',
                 'item_type' => 'required|array|min:1',
-                'item_type.*' => 'required|in:goods,service,rental,license,other',
+                'item_type.*' => ['required', Rule::in(array_keys(InvoiceItem::TYPES))],
                 'specification' => 'nullable|array',
                 'specification.*' => 'nullable|string|max:2000',
                 'unit' => 'required|array|min:1',
@@ -403,6 +404,8 @@ class InvoiceController extends Controller
             ]);
 
             $this->validateItemArrays($request);
+        return DB::transaction(function () use ($request, $invoice) {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
             $companySignatureMode = $this->companySignatureMode($request, $invoice);
 
             $previousProjectId = $invoice->project_id;
@@ -530,25 +533,28 @@ class InvoiceController extends Controller
                     'success',
                     'Invoice berhasil diupdate'
                 );
+        }, 3);
     }
 
-    public function destroy(Invoice $invoice)
+    public function destroy(Invoice $invoice, DeliveryNoteNumbering $numbering)
     {
-        $projectId = $invoice->project_id;
+        DB::transaction(function () use ($invoice, $numbering): void {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $note = $invoice->deliveryNote()->first(['id', 'number', 'shipped_on']);
+            if ($note) {
+                $numbering->delete($note);
+            }
 
-        $invoice->items()->delete();
+            $projectId = $invoice->project_id;
+            $invoice->items()->delete();
+            $invoice->delete();
 
-        $invoice->delete();
+            if ($projectId && ($project = Project::find($projectId))) {
+                app(ProjectInvoiceSyncService::class)->syncProjectPackage($project);
+            }
+        }, 3);
 
-        if ($projectId && ($project = Project::find($projectId))) {
-            app(ProjectInvoiceSyncService::class)
-                ->syncProjectPackage($project);
-        }
-
-        return back()->with(
-            'success',
-            'Invoice berhasil dihapus'
-        );
+        return back()->with('success', 'Invoice dihapus permanen.');
     }
 
     public function pdf(Request $request, Invoice $invoice)

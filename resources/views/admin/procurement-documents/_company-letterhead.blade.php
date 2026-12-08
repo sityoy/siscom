@@ -26,7 +26,9 @@
             <div class="letterhead-contact">
                 {{ $letterheadEmail }}
                 <span class="letterhead-separator">|</span> {{ $letterheadPhone }}
-                <span class="letterhead-separator">|</span> {{ $letterheadWebsite }}
+                @if(empty($principal))
+                    <span class="letterhead-separator">|</span> {{ $letterheadWebsite }}
+                @endif
             </div>
         </td>
     </tr>
