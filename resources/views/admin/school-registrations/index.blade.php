@@ -73,6 +73,24 @@
                             @endif
                         @endif
                         </p>
+                        <div class="border rounded p-3 mb-3 bg-light">
+                            <h3 class="h6 mb-2">Perpanjangan masa layanan</h3>
+                            <p class="small text-muted mb-2">Perpanjangan memperbarui masa aktif Portal Sekolah dan tanggal berlangganan Client SISCOM yang terhubung. Kode sekolah, NPSN, dan data peserta tetap dipertahankan.</p>
+                            <form method="post" action="{{ route('school-registrations.renew', $entry->id) }}" class="form-row align-items-end">
+                                @csrf @method('PATCH')
+                                <div class="col-md-4">
+                                    <label>Masa aktif baru sampai</label>
+                                    <input class="form-control" type="date" name="until_date" min="{{ $entry->until_date }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Catatan perpanjangan (opsional)</label>
+                                    <input class="form-control" name="notes" maxlength="1000" placeholder="Nomor invoice, periode, atau catatan kesepakatan">
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-success btn-block">Perpanjang</button>
+                                </div>
+                            </form>
+                        </div>
                         <form method="post" action="{{ route('school-registrations.services', $entry->id) }}">
                             @csrf @method('PATCH')
                             <input type="hidden" name="current_modules" value="{{ $entry->modules }}">
