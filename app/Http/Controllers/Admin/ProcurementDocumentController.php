@@ -868,13 +868,17 @@ class ProcurementDocumentController extends Controller
 
         $project = $projectId ? Project::with('client')->findOrFail($projectId) : null;
         if (!$project) {
-            $recipient = $invoice?->billingName() ?: ($data['recipient_name'] ?? null);
+            $recipient = $document
+                ? (($data['recipient_name'] ?? null) ?: ($metadata['recipient_name'] ?? $invoice?->billingName()))
+                : ($invoice?->billingName() ?: ($data['recipient_name'] ?? null));
             if (blank($recipient)) {
                 throw ValidationException::withMessages(['recipient_name' => 'Isi nama penerima untuk dokumen tanpa proyek.']);
             }
 
             $metadata['recipient_name'] = $recipient;
-            $metadata['recipient_address'] = $invoice?->billingAddress() ?: ($data['recipient_address'] ?? null);
+            $metadata['recipient_address'] = $document
+                ? (($data['recipient_address'] ?? null) ?: ($metadata['recipient_address'] ?? $invoice?->billingAddress()))
+                : ($invoice?->billingAddress() ?: ($data['recipient_address'] ?? null));
             $metadata['invoice_reference'] = $invoice?->invoice_number;
         } else {
             unset($metadata['recipient_name'], $metadata['recipient_address'], $metadata['invoice_reference']);
