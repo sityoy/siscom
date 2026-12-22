@@ -36,6 +36,8 @@ Route::prefix('admin/pendaftaran-sekolah')->name('school-registrations.')
         Route::post('/hubungkan', [SchoolRegistrationController::class, 'link'])->name('link');
         Route::patch('/{school}/layanan', [SchoolRegistrationController::class, 'updateServices'])
             ->whereNumber('school')->name('services');
+        Route::patch('/{school}/perpanjang', [SchoolRegistrationController::class, 'renew'])
+            ->whereNumber('school')->name('renew');
         Route::post('/{school}/aktifkan', [SchoolRegistrationController::class, 'approve'])
             ->whereNumber('school')->name('approve');
     });

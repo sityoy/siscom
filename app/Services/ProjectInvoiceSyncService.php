@@ -113,10 +113,25 @@ class ProjectInvoiceSyncService
             return;
         }
 
-        $packageDocuments->update($this->invoiceDocumentValues($invoice) + [
-            'invoice_id' => $invoice->id,
-            'subject' => $project->title,
-        ]);
+        $values = $this->invoiceDocumentValues($invoice);
+
+        foreach ($packageDocuments->get() as $document) {
+            $manualFields = $document->metadata['_manual_fields'] ?? [];
+            $updates = ['invoice_id' => $invoice->id];
+
+            foreach ($values as $field => $value) {
+                if (!in_array($field, $manualFields, true)) {
+                    $updates[$field] = $value;
+                }
+            }
+
+            if (!in_array('subject', $manualFields, true)) {
+                $updates['subject'] = $project->title;
+            }
+
+            $document->update($updates);
+        }
+
         $this->syncPackageCosts($project->procurementPackage, $invoice);
     }
 

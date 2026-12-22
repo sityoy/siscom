@@ -73,6 +73,24 @@
                             @endif
                         @endif
                         </p>
+                        <div class="border rounded p-3 mb-3 bg-light">
+                            <h3 class="h6 mb-2">Perpanjangan masa layanan</h3>
+                            <p class="small text-muted mb-2">Perpanjangan memperbarui masa aktif Portal Sekolah dan tanggal berlangganan Client SISCOM yang terhubung. Kode sekolah, NPSN, dan data peserta tetap dipertahankan.</p>
+                            <form method="post" action="{{ route('school-registrations.renew', $entry->id) }}" class="form-row align-items-end">
+                                @csrf @method('PATCH')
+                                <div class="col-md-4">
+                                    <label>Masa aktif baru sampai</label>
+                                    <input class="form-control" type="date" name="until_date" min="{{ $entry->until_date }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Catatan perpanjangan (opsional)</label>
+                                    <input class="form-control" name="notes" maxlength="1000" placeholder="Nomor invoice, periode, atau catatan kesepakatan">
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-success btn-block">Perpanjang</button>
+                                </div>
+                            </form>
+                        </div>
                         <form method="post" action="{{ route('school-registrations.services', $entry->id) }}">
                             @csrf @method('PATCH')
                             <input type="hidden" name="current_modules" value="{{ $entry->modules }}">
@@ -150,6 +168,20 @@
             <p class="text-muted mb-0">Belum ada sekolah yang menunggu verifikasi.</p>
         @endforelse
         {{ $pending->withQueryString()->links() }}
+    </div></div>
+    <div class="card"><div class="card-body">
+        <h2 class="h5">Riwayat perpanjangan sekolah</h2>
+        <div class="table-responsive"><table class="table table-sm">
+            <thead><tr><th>Kode</th><th>Client SISCOM</th><th>Masa sebelumnya</th><th>Masa baru</th><th>Catatan</th><th>Operator</th><th>Waktu</th></tr></thead>
+            <tbody>
+                @forelse($renewals as $renewal)
+                    <tr><td>{{ strtoupper($renewal->school_code) }}</td><td>{{ $renewal->client ?: 'Client belum terhubung' }}</td><td>{{ $renewal->previous_until_date }}</td><td>{{ $renewal->new_until_date }}</td><td>{{ $renewal->notes ?: '—' }}</td><td>{{ $renewal->operator ?: 'Akun sudah dihapus' }}</td><td>{{ $renewal->renewed_at }}</td></tr>
+                @empty
+                    <tr><td colspan="7" class="text-muted">Belum ada perpanjangan.</td></tr>
+                @endforelse
+            </tbody>
+        </table></div>
+        {{ $renewals->withQueryString()->links() }}
     </div></div>
     <div class="card"><div class="card-body">
         <h2 class="h5">Riwayat konfirmasi melalui SISCOM</h2>
