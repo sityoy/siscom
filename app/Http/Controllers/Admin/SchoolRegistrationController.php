@@ -168,9 +168,32 @@ class SchoolRegistrationController extends Controller
                     }
                 }
                 $this->checkNpsn($entry, $data['npsn']);
+                $schoolName = $entry?->name ?: $data['name'];
+                $schoolEnd = $entry?->until_date ?: $data['until_date'];
+                $schoolModules = $entry?->modules ?: implode(',', $data['modules']);
+                $clientValues = [
+                    'name' => $schoolName,
+                    'company' => $schoolName,
+                    'email' => $user->email,
+                    'user_id' => $user->id,
+                    'package_name' => str_contains($schoolModules, 'cbt') ? 'Portal Sekolah + CBT' : 'Portal Sekolah',
+                    'subscription_start' => $client?->subscription_start ?? today(),
+                    'subscription_end' => $schoolEnd,
+                    'grace_period_days' => $client?->grace_period_days ?? 7,
+                ];
+                if ($client) {
+                    $client->update($clientValues);
+                } else {
+                    $client = Client::create($clientValues);
+                }
+
                 $identity = ['npsn'=>$data['npsn'], 'siscom_user_id'=>$user->id];
                 if ($entry) {
                     DB::table(self::SCHOOLS)->where('id',$entry->id)->update($identity);
+                    DB::table('school_approvals')->where('portal_school_id', $entry->id)->update([
+                        'client_id' => $client->id,
+                        'client_label' => $client->company ?: $client->name,
+                    ]);
                     return $entry->code;
                 }
                 $code = 'sis-'.bin2hex(random_bytes(4));
@@ -179,7 +202,7 @@ class SchoolRegistrationController extends Controller
                     'code'=>$code,'name'=>$data['name'],'contact'=>$user->email,'active'=>true,
                 ]);
                 DB::table('school_approvals')->insert($service + [
-                    'portal_school_id'=>$id,'school_code'=>$code,'client_id'=>$client?->id,'client_label'=>$client?->company ?: $user->name,
+                    'portal_school_id'=>$id,'school_code'=>$code,'client_id'=>$client->id,'client_label'=>$client->company ?: $user->name,
                     'approved_by'=>$request->user()->id,'approved_at'=>now(),
                 ]);
                 return $code;
