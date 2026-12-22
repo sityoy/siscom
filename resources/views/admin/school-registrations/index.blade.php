@@ -170,6 +170,20 @@
         {{ $pending->withQueryString()->links() }}
     </div></div>
     <div class="card"><div class="card-body">
+        <h2 class="h5">Riwayat perpanjangan sekolah</h2>
+        <div class="table-responsive"><table class="table table-sm">
+            <thead><tr><th>Kode</th><th>Client SISCOM</th><th>Masa sebelumnya</th><th>Masa baru</th><th>Catatan</th><th>Operator</th><th>Waktu</th></tr></thead>
+            <tbody>
+                @forelse($renewals as $renewal)
+                    <tr><td>{{ strtoupper($renewal->school_code) }}</td><td>{{ $renewal->client ?: 'Client belum terhubung' }}</td><td>{{ $renewal->previous_until_date }}</td><td>{{ $renewal->new_until_date }}</td><td>{{ $renewal->notes ?: '—' }}</td><td>{{ $renewal->operator ?: 'Akun sudah dihapus' }}</td><td>{{ $renewal->renewed_at }}</td></tr>
+                @empty
+                    <tr><td colspan="7" class="text-muted">Belum ada perpanjangan.</td></tr>
+                @endforelse
+            </tbody>
+        </table></div>
+        {{ $renewals->withQueryString()->links() }}
+    </div></div>
+    <div class="card"><div class="card-body">
         <h2 class="h5">Riwayat konfirmasi melalui SISCOM</h2>
         <div class="table-responsive"><table class="table"><thead><tr><th>Kode sekolah</th><th>Klien</th><th>Modul aktif</th><th>Status CBT</th><th>Masa aktif disetujui</th><th>Dikonfirmasi oleh</th><th>Waktu</th></tr></thead><tbody>
             @forelse($history as $item)
