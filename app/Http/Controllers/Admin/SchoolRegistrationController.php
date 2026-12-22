@@ -47,9 +47,14 @@ class SchoolRegistrationController extends Controller
             return response()->view('admin.school-registrations.index', ['unavailable' => true], 503);
         }
         $clients = Client::orderBy('company')->orderBy('name')->get(['id','company','name','package_name','subscription_end']);
+        $renewals = DB::table('school_renewals as r')
+            ->leftJoin('clients as c', 'c.id', '=', 'r.client_id')
+            ->leftJoin('users as u', 'u.id', '=', 'r.approved_by')
+            ->orderByDesc('r.id')
+            ->paginate(10, ['r.school_code', 'r.previous_until_date', 'r.new_until_date', 'r.modules', 'r.notes', 'r.renewed_at', 'c.company as client', 'u.name as operator'], 'renewals');
         return view('admin.school-registrations.index', [
             'users' => User::role('client')->orderBy('name')->get(['id','name','email']),
-            'pending' => $pending, 'registered' => $registered, 'cbtBases' => SchoolCbtPricing::BASES, 'history' => $history, 'clients' => $clients, 'modules' => self::MODULES,
+            'pending' => $pending, 'registered' => $registered, 'cbtBases' => SchoolCbtPricing::BASES, 'history' => $history, 'renewals' => $renewals, 'clients' => $clients, 'modules' => self::MODULES,
         ]);
     }
 
