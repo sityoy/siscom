@@ -279,7 +279,7 @@ class SchoolRegistrationController extends Controller
             DB::table('school_renewals')->insert([
                 'portal_school_id' => $school,
                 'school_code' => $entry->code,
-                'client_id' => $approval->client_id,
+                'client_id' => $client->id,
                 'previous_until_date' => $entry->until_date,
                 'new_until_date' => $data['until_date'],
                 'modules' => $modules,
