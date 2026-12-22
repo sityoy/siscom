@@ -246,13 +246,35 @@ class SchoolRegistrationController extends Controller
                 'approved_at' => now(),
             ]);
 
-            if ($approval->client_id) {
-                $client = Client::lockForUpdate()->find($approval->client_id);
-                $client?->update([
+            $client = $approval->client_id
+                ? Client::lockForUpdate()->find($approval->client_id)
+                : null;
+            if (!$client) {
+                $clientQuery = Client::query()->where('company', $entry->name);
+                $client = filled($entry->contact)
+                    ? $clientQuery->where('email', $entry->contact)->lockForUpdate()->first()
+                    : $clientQuery->whereNull('email')->lockForUpdate()->first();
+            }
+            if (!$client) {
+                $client = Client::create([
+                    'name' => $entry->name,
+                    'company' => $entry->name,
+                    'email' => $entry->contact,
+                    'package_name' => 'Layanan Sekolah',
+                    'subscription_start' => today(),
+                    'subscription_end' => $data['until_date'],
+                    'grace_period_days' => 7,
+                ]);
+            } else {
+                $client->update([
                     'subscription_start' => $client->subscription_start ?? today(),
                     'subscription_end' => $data['until_date'],
                 ]);
             }
+            DB::table('school_approvals')->where('portal_school_id', $school)->update([
+                'client_id' => $client->id,
+                'client_label' => $client->company ?: $client->name,
+            ]);
 
             DB::table('school_renewals')->insert([
                 'portal_school_id' => $school,
