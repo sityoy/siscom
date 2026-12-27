@@ -47,9 +47,14 @@ class SchoolRegistrationController extends Controller
             return response()->view('admin.school-registrations.index', ['unavailable' => true], 503);
         }
         $clients = Client::orderBy('company')->orderBy('name')->get(['id','company','name','package_name','subscription_end']);
+        $renewals = DB::table('school_renewals as r')
+            ->leftJoin('clients as c', 'c.id', '=', 'r.client_id')
+            ->leftJoin('users as u', 'u.id', '=', 'r.approved_by')
+            ->orderByDesc('r.id')
+            ->paginate(10, ['r.school_code', 'r.previous_until_date', 'r.new_until_date', 'r.modules', 'r.notes', 'r.renewed_at', 'c.company as client', 'u.name as operator'], 'renewals');
         return view('admin.school-registrations.index', [
             'users' => User::role('client')->orderBy('name')->get(['id','name','email']),
-            'pending' => $pending, 'registered' => $registered, 'cbtBases' => SchoolCbtPricing::BASES, 'history' => $history, 'clients' => $clients, 'modules' => self::MODULES,
+            'pending' => $pending, 'registered' => $registered, 'cbtBases' => SchoolCbtPricing::BASES, 'history' => $history, 'renewals' => $renewals, 'clients' => $clients, 'modules' => self::MODULES,
         ]);
     }
 
@@ -168,9 +173,32 @@ class SchoolRegistrationController extends Controller
                     }
                 }
                 $this->checkNpsn($entry, $data['npsn']);
+                $schoolName = $entry?->name ?: $data['name'];
+                $schoolEnd = $entry?->until_date ?: $data['until_date'];
+                $schoolModules = $entry?->modules ?: implode(',', $data['modules']);
+                $clientValues = [
+                    'name' => $schoolName,
+                    'company' => $schoolName,
+                    'email' => $user->email,
+                    'user_id' => $user->id,
+                    'package_name' => str_contains($schoolModules, 'cbt') ? 'Portal Sekolah + CBT' : 'Portal Sekolah',
+                    'subscription_start' => $client?->subscription_start ?? today(),
+                    'subscription_end' => $schoolEnd,
+                    'grace_period_days' => $client?->grace_period_days ?? 7,
+                ];
+                if ($client) {
+                    $client->update($clientValues);
+                } else {
+                    $client = Client::create($clientValues);
+                }
+
                 $identity = ['npsn'=>$data['npsn'], 'siscom_user_id'=>$user->id];
                 if ($entry) {
                     DB::table(self::SCHOOLS)->where('id',$entry->id)->update($identity);
+                    DB::table('school_approvals')->where('portal_school_id', $entry->id)->update([
+                        'client_id' => $client->id,
+                        'client_label' => $client->company ?: $client->name,
+                    ]);
                     return $entry->code;
                 }
                 $code = 'sis-'.bin2hex(random_bytes(4));
@@ -179,7 +207,7 @@ class SchoolRegistrationController extends Controller
                     'code'=>$code,'name'=>$data['name'],'contact'=>$user->email,'active'=>true,
                 ]);
                 DB::table('school_approvals')->insert($service + [
-                    'portal_school_id'=>$id,'school_code'=>$code,'client_id'=>$client?->id,'client_label'=>$client?->company ?: $user->name,
+                    'portal_school_id'=>$id,'school_code'=>$code,'client_id'=>$client->id,'client_label'=>$client->company ?: $user->name,
                     'approved_by'=>$request->user()->id,'approved_at'=>now(),
                 ]);
                 return $code;
@@ -189,6 +217,83 @@ class SchoolRegistrationController extends Controller
             return back()->withErrors(['portal'=>'Hubungan belum tersimpan. Periksa NPSN, migrasi, dan izin database.'])->withInput();
         }
         return back()->with('success','Akun SISCOM terhubung. Kode sekolah '.strtoupper($code).'.');
+    }
+
+    public function renew(Request $request, int $school)
+    {
+        $result = DB::transaction(function () use ($request, $school) {
+            $entry = DB::table(self::SCHOOLS)->where('id', $school)->lockForUpdate()->first();
+            abort_unless($entry && $entry->until_date, 404);
+
+            $data = $request->validate([
+                'until_date' => ['required', 'date_format:Y-m-d', 'after:'.$entry->until_date],
+                'notes' => 'nullable|string|max:1000',
+            ]);
+
+            $approval = DB::table('school_approvals')
+                ->where('portal_school_id', $school)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($approval, 404);
+
+            $modules = $entry->modules;
+            DB::table(self::SCHOOLS)->where('id', $school)->update([
+                'active' => true,
+                'until_date' => $data['until_date'],
+            ]);
+            DB::table('school_approvals')->where('portal_school_id', $school)->update([
+                'until_date' => $data['until_date'],
+                'approved_at' => now(),
+            ]);
+
+            $client = $approval->client_id
+                ? Client::lockForUpdate()->find($approval->client_id)
+                : null;
+            if (!$client) {
+                $clientQuery = Client::query()->where('company', $entry->name);
+                $client = filled($entry->contact)
+                    ? $clientQuery->where('email', $entry->contact)->lockForUpdate()->first()
+                    : $clientQuery->whereNull('email')->lockForUpdate()->first();
+            }
+            if (!$client) {
+                $client = Client::create([
+                    'name' => $entry->name,
+                    'company' => $entry->name,
+                    'email' => $entry->contact,
+                    'package_name' => 'Layanan Sekolah',
+                    'subscription_start' => today(),
+                    'subscription_end' => $data['until_date'],
+                    'grace_period_days' => 7,
+                ]);
+            } else {
+                $client->update([
+                    'subscription_start' => $client->subscription_start ?? today(),
+                    'subscription_end' => $data['until_date'],
+                ]);
+            }
+            DB::table('school_approvals')->where('portal_school_id', $school)->update([
+                'client_id' => $client->id,
+                'client_label' => $client->company ?: $client->name,
+            ]);
+
+            DB::table('school_renewals')->insert([
+                'portal_school_id' => $school,
+                'school_code' => $entry->code,
+                'client_id' => $client->id,
+                'previous_until_date' => $entry->until_date,
+                'new_until_date' => $data['until_date'],
+                'modules' => $modules,
+                'notes' => $data['notes'] ?? null,
+                'approved_by' => $request->user()->id,
+                'renewed_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $entry->name.' berhasil diperpanjang sampai '.$data['until_date'].'.';
+        }, 3);
+
+        return back()->with('success', $result.' Masa berlangganan Client SISCOM ikut diperbarui.');
     }
 
     public function approve(Request $request, int $school)
@@ -217,14 +322,50 @@ class SchoolRegistrationController extends Controller
                 $owner = $client ? User::role('client')->find($client->user_id) : null;
                 if (!empty($data['user_id'])) {
                     $owner = User::role('client')->findOrFail($data['user_id']);
-                    if ($client && $client->user_id != $owner->id) {
+                    if ($client && $client->user_id && $client->user_id != $owner->id) {
                         throw ValidationException::withMessages(['user_id'=>'Pengguna yang dipilih berbeda dari penanggung jawab klien.']);
                     }
                 }
+
+                if (!$owner && filled($entry->contact)) {
+                    $owner = User::role('client')->where('email', $entry->contact)->first();
+                }
+
+                if (!$client) {
+                    $clientQuery = Client::query()->where('company', $entry->name);
+                    $client = filled($entry->contact)
+                        ? $clientQuery->where('email', $entry->contact)->lockForUpdate()->first()
+                        : $clientQuery->whereNull('email')->lockForUpdate()->first();
+                }
+
+                $packageLabels = [
+                    'cbt' => 'CBT Sekolah',
+                    'portal' => 'Portal Sekolah',
+                    'pilihan' => 'CBT + Modul Pilihan',
+                    'lengkap' => 'Portal Sekolah + CBT',
+                ];
+                $clientValues = [
+                    'name' => $entry->name,
+                    'company' => $entry->name,
+                    'email' => $entry->contact,
+                    'package_name' => $packageLabels[$entry->requested_package] ?? 'Layanan Sekolah',
+                    'subscription_start' => $client?->subscription_start ?? today(),
+                    'subscription_end' => $data['until_date'],
+                    'grace_period_days' => $client?->grace_period_days ?? 7,
+                ];
+                if ($owner) {
+                    $clientValues['user_id'] = $owner->id;
+                }
+                if ($client) {
+                    $client->update($clientValues);
+                } else {
+                    $client = Client::create($clientValues);
+                }
+
                 $modules = implode(',', $data['modules']);
                 DB::table('school_approvals')->insert([
-                    'portal_school_id' => $school, 'school_code' => $entry->code, 'client_id' => $client?->id,
-                    'client_label' => $client?->company ?: ($client?->name ?? $entry->name),
+                    'portal_school_id' => $school, 'school_code' => $entry->code, 'client_id' => $client->id,
+                    'client_label' => $client->company ?: $client->name,
                     'approved_by' => $request->user()->id, 'approved_at' => now(),
                     'until_date' => $data['until_date'], 'modules' => $modules,
                 ]);
