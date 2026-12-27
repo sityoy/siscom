@@ -558,9 +558,6 @@ class ProcurementDocumentController extends Controller
 
         foreach ($documents as $document) {
             $document->setRelation('project', $project);
-            if ($document->type !== 'delivery_note') {
-                $document->setAttribute('document_date', $document->invoice?->invoice_date ?? $packageDate);
-            }
         }
 
         return NumberedPdf::loadView('admin.procurement-documents.package-pdf', [
@@ -871,13 +868,17 @@ class ProcurementDocumentController extends Controller
 
         $project = $projectId ? Project::with('client')->findOrFail($projectId) : null;
         if (!$project) {
-            $recipient = $invoice?->billingName() ?: ($data['recipient_name'] ?? null);
+            $recipient = $document
+                ? (($data['recipient_name'] ?? null) ?: ($metadata['recipient_name'] ?? $invoice?->billingName()))
+                : ($invoice?->billingName() ?: ($data['recipient_name'] ?? null));
             if (blank($recipient)) {
                 throw ValidationException::withMessages(['recipient_name' => 'Isi nama penerima untuk dokumen tanpa proyek.']);
             }
 
             $metadata['recipient_name'] = $recipient;
-            $metadata['recipient_address'] = $invoice?->billingAddress() ?: ($data['recipient_address'] ?? null);
+            $metadata['recipient_address'] = $document
+                ? (($data['recipient_address'] ?? null) ?: ($metadata['recipient_address'] ?? $invoice?->billingAddress()))
+                : ($invoice?->billingAddress() ?: ($data['recipient_address'] ?? null));
             $metadata['invoice_reference'] = $invoice?->invoice_number;
         } else {
             unset($metadata['recipient_name'], $metadata['recipient_address'], $metadata['invoice_reference']);
@@ -901,7 +902,7 @@ class ProcurementDocumentController extends Controller
         $data['provider_signer_name'] = ($data['provider_signer_name'] ?? null) ?: $company?->director_name;
         $data['provider_signer_title'] = ($data['provider_signer_title'] ?? null) ?: $company?->director_title;
 
-        if ($invoice) {
+        if ($invoice && !$document) {
             if ($data['type'] !== 'delivery_note') {
                 $data['document_date'] = ($invoice->invoice_date ?? $invoice->created_at ?? now())->toDateString();
             }
@@ -911,6 +912,14 @@ class ProcurementDocumentController extends Controller
             $data['tax_base'] = $invoice->income_tax_base ?? 0;
             $data['vat_amount'] = $invoice->vat ?? 0;
             $data['income_tax_amount'] = $invoice->income_tax_amount ?? 0;
+        }
+
+        if ($document) {
+            $manualFields = $metadata['_manual_fields'] ?? [];
+            $data['metadata']['_manual_fields'] = array_values(array_unique(array_merge(
+                $manualFields,
+                ['document_date', 'amount', 'provider_tax_status', 'tax_base', 'vat_amount', 'income_tax_amount', 'subject'],
+            )));
         }
 
         return $data;

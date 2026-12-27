@@ -163,7 +163,7 @@ class ProcurementDocument extends Model
 
     public function sourceTitle(): string
     {
-        return $this->project?->title ?? $this->subject ?? 'Invoice '.$this->invoiceReference();
+        return $this->subject ?: ($this->project?->title ?? 'Invoice '.$this->invoiceReference());
     }
 
     public function invoiceReference(): ?string
