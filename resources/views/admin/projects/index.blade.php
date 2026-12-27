@@ -1,33 +1,24 @@
 @extends('layouts.admin')
 
-@section('page-title', 'Projects')
+@section('page-title', 'Proyek')
 
 @section('admin-content')
 
-<div class="card">
+<div class="sis-projects">
+<section class="card sis-projects__card">
 
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header sis-projects__heading">
 
         <div>
 
-            <h4 class="mb-0 font-weight-bold">
-
-                Project Management
-
-            </h4>
-
-            <small class="text-muted">
-
-                Kelola seluruh project client SIS.COM
-
-            </small>
-
+            <span class="sis-projects__eyebrow">Manajemen pekerjaan</span>
+            <h2 class="mb-1">Daftar proyek</h2>
+            <p class="mb-0 text-muted">Kelola proyek, tagihan, file, dan dokumen setiap client.</p>
         </div>
 
         <a href="{{ route('projects.create') }}"
-           class="btn btn-primary">
-
-            + Creat Project
+           class="btn btn-primary sis-projects__primary-action">
+            <i class="fas fa-plus mr-2" aria-hidden="true"></i>Buat proyek
 
         </a>
 
@@ -65,9 +56,10 @@
 
         @endif
 
-        <div class="table-responsive">
+        <p class="sis-table-hint">Geser tabel ke samping untuk melihat seluruh informasi dan aksi.</p>
+        <div class="table-responsive sis-projects__table-wrap" role="region" aria-label="Daftar proyek, dapat digulir ke samping" tabindex="0">
 
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle sis-projects__table">
 
                 <thead>
 
@@ -77,13 +69,13 @@
 
                         <th>Client</th>
 
-                        <th>Project</th>
+                        <th>Proyek</th>
 
-                        <th>Budget</th>
+                        <th>Anggaran</th>
 
-                        <th>Denda/Bulan</th>
+                        <th>Denda per 30 Hari</th>
 
-                        <th>Deadline</th>
+                        <th>Tenggat</th>
 
                         <th>Status</th>
 
@@ -107,7 +99,7 @@
 
                             <td>
 
-                                {{ $loop->iteration }}
+                                {{ $projects->firstItem() + $loop->index }}
 
                             </td>
 
@@ -115,13 +107,13 @@
 
                                 <div class="font-weight-bold">
 
-                                    {{ $project->client->name }}
+                                    {{ $project->client?->company ?: ($project->client?->name ?? 'Client tidak tersedia') }}
 
                                 </div>
 
                                 <small class="text-muted">
 
-                                    Client SIS.COM
+                                    {{ $project->client?->email ?? 'Client SIS.COM' }}
 
                                 </small>
 
@@ -206,7 +198,7 @@
 
                                     <span class="text-muted">
 
-                                        No Deadline
+                                        Belum ditentukan
 
                                     </span>
 
@@ -228,7 +220,7 @@
 
                                     <span class="badge bg-warning">
 
-                                        Pending
+                                        Menunggu
 
                                     </span>
 
@@ -236,7 +228,7 @@
 
                                     <span class="badge bg-info">
 
-                                        Progress
+                                        Berjalan
 
                                     </span>
 
@@ -244,7 +236,7 @@
 
                                     <span class="badge bg-danger">
 
-                                        Cancelled
+                                        Dibatalkan
 
                                     </span>
 
@@ -254,10 +246,13 @@
 
                             <td>
 
-                            <div class="progress">
+                            <div class="progress" role="progressbar" aria-label="Progress {{ $project->title }}"
+                                 aria-valuenow="{{ $project->progress }}" aria-valuemin="0" aria-valuemax="100">
 
                                 <div class="progress-bar
-                                    @if($project->progress >= 100)
+                                    @if($project->status === 'cancelled')
+                                        bg-secondary
+                                    @elseif($project->progress >= 100)
                                         bg-success
                                     @elseif($project->progress >= 50)
                                         bg-info
@@ -266,7 +261,7 @@
                                     @endif"
                                     style="width: {{ $project->progress }}%">
 
-                                    {{ $project->progress }}%
+                                    <span>{{ $project->progress }}%</span>
 
                                 </div>
 
@@ -274,10 +269,12 @@
 
                             </td>
 
-                            <td class="text-center">
+                            <td>
+                            <div class="sis-projects__actions" aria-label="Aksi untuk {{ $project->title }}">
 
                                 @if($project->latestInvoice)
                                     <a href="{{ route('invoices.edit', $project->latestInvoice) }}"
+                                       aria-label="Edit invoice untuk {{ $project->title }}"
                                        class="btn btn-warning btn-sm">
 
                                         Edit Invoice
@@ -287,6 +284,7 @@
                                     <a href="{{ route('invoices.create', [
                                         'project_id' => $project->id
                                     ]) }}"
+                                       aria-label="Buat invoice untuk {{ $project->title }}"
                                        class="btn btn-success btn-sm">
 
                                         Buat Invoice
@@ -295,15 +293,17 @@
                                 @endif
 
                                 <a href="{{ route('project.files', $project->id) }}"
+                                   aria-label="Kelola file {{ $project->title }}"
                                    class="btn btn-info btn-sm">
 
-                                    Files {{ $project->files_count }}
+                                    File {{ $project->files_count }}
 
                                 </a>
 
                                 <a href="{{ route('procurement-documents.index', [
                                     'project_id' => $project->id
                                 ]) }}"
+                                   aria-label="Kelola SPJ {{ $project->title }}"
                                    class="btn btn-primary btn-sm">
 
                                     SPJ {{ $project->procurement_documents_count }}
@@ -314,7 +314,7 @@
                                     <form method="POST"
                                           action="{{ route('procurement-documents.generate', $project) }}"
                                           class="d-inline"
-                                          onsubmit="return confirm('Buat paket dokumen rekanan untuk project ini sesuai tanggal invoice?')">
+                                          onsubmit="return confirm('Buat paket dokumen rekanan untuk proyek ini sesuai tanggal invoice?')">
                                         @csrf
                                         <button class="btn btn-outline-primary btn-sm">Buat Paket SPJ</button>
                                     </form>
@@ -322,7 +322,7 @@
                                     <form method="POST"
                                           action="{{ route('procurement-documents.package.destroy', $project) }}"
                                           class="d-inline"
-                                          onsubmit="return confirm('Yakin hapus seluruh {{ $project->procurement_documents_count }} dokumen paket SPJ project ini? File bertanda tangan yang sudah diunggah juga akan dihapus. Tindakan ini tidak dapat dibatalkan.')">
+                                          onsubmit="return confirm('Yakin hapus seluruh {{ $project->procurement_documents_count }} dokumen paket SPJ proyek ini? File bertanda tangan yang sudah diunggah juga akan dihapus. Tindakan ini tidak dapat dibatalkan.')">
                                         @csrf
                                         @method('DELETE')
                                         <button class="btn btn-outline-danger btn-sm">Hapus Paket SPJ</button>
@@ -335,14 +335,8 @@
                                         Buat Paket SPJ
                                     </button>
                                 @endif
-
-
-
-
-
-
-
                                 <a href="{{ route('projects.edit', $project->id) }}"
+                                   aria-label="Edit proyek {{ $project->title }}"
                                    class="btn btn-warning btn-sm">
 
                                     Edit
@@ -358,13 +352,16 @@
 
                                     <button
                                         class="btn btn-danger btn-sm"
-                                        onclick="return confirm('Yakin hapus project?')">
+                                        type="submit"
+                                        aria-label="Hapus proyek {{ $project->title }}"
+                                        onclick="return confirm('Yakin hapus proyek?')">
 
                                         Hapus
 
                                     </button>
 
                                 </form>
+                            </div>
 
                             </td>
 
@@ -377,7 +374,7 @@
                             <td colspan="9"
                                 class="text-center text-muted py-4">
 
-                                Belum ada data project
+                                Belum ada proyek. Mulai dengan membuat proyek baru.
 
                             </td>
 
@@ -399,6 +396,7 @@
 
     </div>
 
+</section>
 </div>
 
 @endsection

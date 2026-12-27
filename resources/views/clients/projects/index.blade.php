@@ -1,8 +1,18 @@
 @extends('layouts.client')
 
-@section('page-title', 'Project Saya')
+@section('page-title', 'Proyek Saya')
 
 @section('client-content')
+
+<div class="sis-client-projects">
+    <header class="sis-client-projects__hero">
+        <div>
+            <span class="sis-projects__eyebrow">Ruang kerja client</span>
+            <h2>Proyek Anda</h2>
+            <p>Pantau perkembangan, tenggat, dan dokumen pekerjaan Anda.</p>
+        </div>
+        <span class="sis-client-projects__count">{{ $projects->total() }} proyek</span>
+    </header>
 
 <div class="row">
 
@@ -10,22 +20,21 @@
 
         <div class="col-lg-6 mb-4">
 
-            <div class="card border-0 shadow-sm h-100">
+            <article class="card sis-client-projects__card h-100">
 
                 <div class="card-body">
 
-                    {{-- HEADER --}}
                     <div class="d-flex
                                 justify-content-between
                                 align-items-start">
 
                         <div>
 
-                            <h4 class="font-weight-bold mb-1">
+                            <h3 class="font-weight-bold mb-1">
 
                                 {{ $project->title }}
 
-                            </h4>
+                            </h3>
 
                             <small class="text-muted">
 
@@ -39,47 +48,29 @@
                         <div>
 
                             @if($project->isComplete())
-
-                                <span class="badge bg-success">
-
-                                    Selesai
-
-                                </span>
-
-                            @elseif($project->status == 'pending')
-
-                                <span class="badge bg-warning">
-
-                                    Pending
-
-                                </span>
-
+                                <span class="badge badge-success">Selesai</span>
+                            @elseif($project->status === 'cancelled')
+                                <span class="badge badge-danger">Dibatalkan</span>
+                            @elseif($project->status === 'pending')
+                                <span class="badge badge-warning">Menunggu</span>
                             @else
-
-                                <span class="badge bg-primary">
-
-                                    Progress
-
-                                </span>
-
+                                <span class="badge badge-primary">Berjalan</span>
                             @endif
 
                         </div>
 
                     </div>
 
-                    {{-- DESCRIPTION --}}
                     <div class="mt-3">
 
-                        <p class="text-muted mb-0">
+                        <p class="text-muted mb-0 sis-client-projects__description">
 
-                            {{ $project->description ?? 'Tidak ada deskripsi project.' }}
+                            {{ $project->description ?: 'Belum ada deskripsi proyek.' }}
 
                         </p>
 
                     </div>
 
-                    {{-- PROGRESS --}}
                     <div class="mt-4">
 
                         <div class="d-flex
@@ -88,7 +79,7 @@
 
                             <strong>
 
-                                Progress
+                                Progress proyek
 
                             </strong>
 
@@ -100,12 +91,12 @@
 
                         </div>
 
-                        <div class="progress"
-                             style="height:10px;
-                                    border-radius:20px;">
+                        <div class="progress sis-client-projects__progress" role="progressbar"
+                                 aria-label="Progress {{ $project->title }}"
+                                 aria-valuenow="{{ $project->progress ?? 0 }}" aria-valuemin="0" aria-valuemax="100">
 
-                            <div class="progress-bar bg-primary"
-                                 role="progressbar"
+                            <div class="progress-bar {{ $project->status === 'cancelled' ? 'bg-secondary' : ($project->isComplete() ? 'bg-success' : 'bg-primary') }}"
+                                 aria-hidden="true"
                                  style="
                                     width:
                                     {{ $project->progress ?? 0 }}%;
@@ -117,12 +108,11 @@
 
                     </div>
 
-                    {{-- DEADLINE --}}
                     <div class="mt-4">
 
                         <small class="text-muted d-block">
 
-                            Deadline
+                            Tenggat waktu
 
                         </small>
 
@@ -133,7 +123,7 @@
                         @else
                             {{ $project->deadline
                                 ? \Carbon\Carbon::parse($project->deadline)->format('d M Y')
-                                : '-' }}
+                                : 'Belum ditentukan' }}
                         @endif
 
                         </strong>
@@ -152,21 +142,20 @@
 
                     @endif
 
-                    {{-- FOOTER --}}
                     <div class="mt-4 d-flex
                                 justify-content-between
                                 align-items-center">
 
                         <small class="text-muted">
 
-                            SIS.COM Project Management
+                            Buka detail untuk melihat file dan invoice
 
                         </small>
 
                         <a href="{{ route('client.projects.show', $project->id) }}"
                            class="btn btn-primary btn-sm">
 
-                            Detail Project
+                            Lihat detail
 
                         </a>
 
@@ -174,7 +163,7 @@
 
                 </div>
 
-            </div>
+            </article>
 
         </div>
 
@@ -182,21 +171,13 @@
 
         <div class="col-12">
 
-            <div class="card border-0 shadow-sm">
+            <div class="card sis-client-projects__empty">
 
                 <div class="card-body text-center py-5">
 
-                    <h4 class="mb-3">
-
-                        Belum Ada Project 😄🔥
-
-                    </h4>
-
-                    <p class="text-muted mb-0">
-
-                        Project client akan muncul di sini.
-
-                    </p>
+                    <span class="sis-client-projects__empty-icon" aria-hidden="true"><i class="fas fa-folder-open"></i></span>
+                    <h3 class="h5 mb-2">Belum ada proyek</h3>
+                    <p class="text-muted mb-0">Proyek yang terhubung dengan akun Anda akan muncul di sini.</p>
 
                 </div>
 
@@ -210,4 +191,5 @@
 
 @include('layouts.partials.pagination', ['paginator' => $projects])
 
+</div>
 @endsection

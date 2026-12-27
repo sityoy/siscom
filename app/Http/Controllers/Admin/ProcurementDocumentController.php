@@ -340,6 +340,7 @@ class ProcurementDocumentController extends Controller
         ]);
 
         $data['pp55_active'] = $request->boolean('pp55_active');
+        $previousPaths = [];
 
         foreach (['pp55_document', 'pp55_certificate_document'] as $field) {
             if (!$request->hasFile($field)) {
@@ -347,15 +348,18 @@ class ProcurementDocumentController extends Controller
                 continue;
             }
 
-            if ($company->{$field}) {
-                Storage::disk('local')->delete($company->{$field});
-                Storage::disk('public')->delete($company->{$field});
-            }
-
-            $data[$field] = $request->file($field)->store('company/tax');
+            $previousPaths[$field] = $company->{$field};
+            $data[$field] = $request->file($field)->store('company/tax', 'local');
         }
 
         $company->update($data);
+
+        foreach ($previousPaths as $field => $previousPath) {
+            if ($previousPath && $previousPath !== $data[$field]) {
+                Storage::disk('local')->delete($previousPath);
+                Storage::disk('public')->delete($previousPath);
+            }
+        }
 
         return back()->with('success', 'Profil dan dokumen pajak rekanan berhasil diperbarui.');
     }
@@ -741,16 +745,17 @@ class ProcurementDocumentController extends Controller
             'signed_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
 
-        if ($procurementDocument->signed_file_path) {
-            Storage::disk('public')->delete($procurementDocument->signed_file_path);
-        }
-
+        $previousPath = $procurementDocument->signed_file_path;
         $path = $request->file('signed_file')->store('procurement-documents/signed', 'public');
 
         $procurementDocument->update([
             'signed_file_path' => $path,
             'status' => $procurementDocument->status === 'paid' ? 'paid' : 'signed',
         ]);
+
+        if ($previousPath && $previousPath !== $path) {
+            Storage::disk('public')->delete($previousPath);
+        }
 
         $this->notifyClientWhenReady($procurementDocument);
 
@@ -927,15 +932,23 @@ class ProcurementDocumentController extends Controller
 
     private function notifyClientWhenReady(ProcurementDocument $document): void
     {
-        if (!$document->project_id || !in_array($document->status, ['ready', 'awaiting_signature', 'signed', 'paid', 'archived'], true)) {
+        $clientId = $document->project_id !== null
+            ? $document->project?->client_id
+            : $document->invoice?->client_id;
+
+        if (!$clientId || !in_array($document->status, ['ready', 'awaiting_signature', 'signed', 'paid', 'archived'], true)) {
             return;
         }
 
+        $source = $document->project_id !== null
+            ? $document->project?->title
+            : 'Invoice '.$document->invoiceReference();
+
         Notification::create([
-            'client_id' => $document->project->client_id,
+            'client_id' => $clientId,
             'title' => 'Dokumen Rekanan: '.$document->type_label,
-            'message' => 'Dokumen '.$document->document_number.' untuk project "'
-                .$document->project->title.'" tersedia di portal client.',
+            'message' => 'Dokumen '.$document->document_number.' untuk "'
+                .$source.'" tersedia di portal client.',
         ]);
     }
 

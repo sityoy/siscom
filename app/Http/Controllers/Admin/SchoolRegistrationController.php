@@ -46,6 +46,7 @@ class SchoolRegistrationController extends Controller
             report($e);
             return response()->view('admin.school-registrations.index', ['unavailable' => true], 503);
         }
+
         $clients = Client::orderBy('company')->orderBy('name')->get(['id','company','name','package_name','subscription_end']);
         $renewals = DB::table('school_renewals as r')
             ->leftJoin('clients as c', 'c.id', '=', 'r.client_id')
@@ -58,6 +59,19 @@ class SchoolRegistrationController extends Controller
         ]);
     }
 
+    private function validateModuleSelection(array $modules): void
+    {
+        $selected = array_values(array_intersect_key(self::MODULES, array_flip($modules)));
+        $portalModules = array_values(array_diff_key(self::MODULES, ['cbt' => true]));
+        $fullModules = array_values(self::MODULES);
+
+        if (count($selected) > 3 && $selected !== $portalModules && $selected !== $fullModules) {
+            throw ValidationException::withMessages([
+                'modules' => 'Pilih maksimal 3 modul, atau seluruh modul Portal (dengan atau tanpa CBT) untuk paket lengkap.',
+            ]);
+        }
+    }
+
     public function addCbt(Request $request)
     {
         $request->merge(['modules' => ['cbt']]);
@@ -68,7 +82,10 @@ class SchoolRegistrationController extends Controller
     {
         $data = $request->validate([
             'code'=>'required|string|max:32','npsn'=>['required','regex:/^[a-zA-Z0-9]{8}$/D'],
-            'modules'=>'required|array|min:1','modules.*'=>['required','distinct',Rule::in(array_keys(self::MODULES))],
+            'modules'=>'required|array|min:1|max:3','modules.*'=>['required','distinct',Rule::in(array_keys(self::MODULES))],
+        ], [
+            'modules.min' => 'Pilih minimal 1 modul.',
+            'modules.max' => 'Pilih maksimal 3 modul.',
         ]);
         $code = strtolower($data['code']);
         $npsn = strtoupper($data['npsn']);
@@ -81,6 +98,9 @@ class SchoolRegistrationController extends Controller
             $added = array_diff($data['modules'], $modules);
             if (!$added) return;
             $modules = array_merge($modules, $added);
+            if (count(array_intersect($modules, array_keys(self::MODULES))) > 3) {
+                throw ValidationException::withMessages(['modules'=>'Setiap sekolah maksimal memiliki 3 modul.']);
+            }
             DB::table(self::SCHOOLS)->where('id',$school->id)->update(['modules'=>implode(',', $modules)]);
         }, 3);
         return back()->with('success','Modul telah ditambahkan untuk sekolah '.strtoupper($code).'.');
@@ -90,13 +110,17 @@ class SchoolRegistrationController extends Controller
     {
         $data = $request->validate([
             'current_modules' => 'nullable|string|max:255',
-            'modules' => 'nullable|array',
+            'modules' => 'required|array|min:1',
             'modules.*' => ['required','distinct',Rule::in(array_keys(self::MODULES))],
             'basis' => ['nullable',Rule::in(array_keys(SchoolCbtPricing::BASES))],
             'amount' => 'nullable|required_with:basis,units,note|integer|min:0|max:9999999999999',
             'units' => 'nullable|integer|min:1|max:100000',
             'note' => 'nullable|string|max:500',
+        ], [
+            'modules.required' => 'Pilih minimal 1 modul.',
+            'modules.min' => 'Pilih minimal 1 modul.',
         ]);
+        $this->validateModuleSelection($data['modules']);
         DB::transaction(function () use ($data, $school) {
             $entry = DB::table(self::SCHOOLS)->where('id', $school)->lockForUpdate()->first();
             abort_unless($entry && $entry->until_date, 404);
@@ -156,6 +180,9 @@ class SchoolRegistrationController extends Controller
             'name'=>'required_without:code|nullable|string|max:160',
             'code'=>['nullable','string','max:32'],
         ]);
+        if (empty($data['code'])) {
+            $this->validateModuleSelection($data['modules']);
+        }
         try {
             $code = DB::transaction(function () use ($request,$data) {
                 $user = User::role('client')->lockForUpdate()->findOrFail($data['user_id']);
@@ -316,6 +343,23 @@ class SchoolRegistrationController extends Controller
                 }
                 if ($entry->requested_package === 'cbt' && $data['modules'] !== ['cbt']) {
                     throw ValidationException::withMessages(['modules' => 'Paket CBT Sekolah saja hanya dapat mengaktifkan layanan CBT Sekolah.']);
+                }
+                if ($entry->requested_package === 'pilihan') {
+                    $moduleCount = count($data['modules']);
+                    if (!in_array('cbt', $data['modules'], true) || $moduleCount < 2) {
+                        throw ValidationException::withMessages(['modules' => 'Paket CBT + Modul Pilihan harus mencakup CBT dan minimal 1 modul pilihan.']);
+                    }
+                    if ($moduleCount > 3) {
+                        throw ValidationException::withMessages(['modules' => 'Paket CBT + Modul Pilihan maksimal 3 modul termasuk CBT.']);
+                    }
+                }
+                $selectedModules = array_values(array_intersect_key(self::MODULES, array_flip($data['modules'])));
+                $portalModules = array_values(array_diff_key(self::MODULES, ['cbt' => true]));
+                if ($entry->requested_package === 'portal' && $selectedModules !== $portalModules) {
+                    throw ValidationException::withMessages(['modules' => 'Paket Portal Sekolah mencakup seluruh modul Portal.']);
+                }
+                if ($entry->requested_package === 'lengkap' && $selectedModules !== array_values(self::MODULES)) {
+                    throw ValidationException::withMessages(['modules' => 'Paket Portal Sekolah + CBT mencakup seluruh modul Portal dan CBT.']);
                 }
                 $this->checkNpsn($entry, $data['npsn']);
                 $client = !empty($data['client_id']) ? Client::lockForUpdate()->findOrFail($data['client_id']) : null;

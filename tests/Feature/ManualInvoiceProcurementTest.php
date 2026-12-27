@@ -18,6 +18,73 @@ class ManualInvoiceProcurementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_invoice_only_procurement_documents_are_available_to_the_linked_client(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create()->assignRole(Role::create(['name' => 'super_admin']));
+        $clientRole = Role::create(['name' => 'client']);
+        $clientUser = User::factory()->create()->assignRole($clientRole);
+        $client = Client::create([
+            'user_id' => $clientUser->id,
+            'name' => 'Sekolah Invoice Langsung',
+            'email' => 'sekolah@example.test',
+        ]);
+        $invoice = Invoice::create([
+            'client_id' => $client->id,
+            'invoice_number' => 'INV-CLIENT-LANGSUNG',
+            'invoice_date' => '2026-12-01',
+            'due_date' => '2026-12-10',
+            'invoice_type' => 'general',
+            'status' => 'unpaid',
+            'subtotal' => 100000,
+            'grand_total' => 100000,
+        ]);
+        $this->actingAs($admin)
+            ->post(route('procurement-documents.store'), [
+                'invoice_id' => $invoice->id,
+                'type' => 'quotation',
+                'document_date' => '2026-12-01',
+                'status' => 'ready',
+                'amount' => 1,
+            ])
+            ->assertSessionHasNoErrors();
+        $document = ProcurementDocument::sole();
+
+        $this->assertDatabaseHas('notifications', [
+            'client_id' => $client->id,
+            'title' => 'Dokumen Rekanan: Surat Penawaran',
+        ]);
+
+        $this->actingAs($clientUser)
+            ->get(route('client.procurement-documents.index'))
+            ->assertOk()
+            ->assertSee($document->document_number);
+        $this->get(route('client.procurement-documents.pdf', $document))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->post(route('client.procurement-documents.signed.upload', $document), [
+            'signed_file' => UploadedFile::fake()->create('signed.pdf', 25, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('signed', $document->fresh()->status);
+        $this->assertDatabaseHas('admin_notifications', [
+            'message' => 'Sekolah Invoice Langsung mengunggah dokumen bertanda tangan 001/SPH/SIS/XII/2026.',
+        ]);
+
+        $otherClientUser = User::factory()->create()->assignRole($clientRole);
+        Client::create([
+            'user_id' => $otherClientUser->id,
+            'name' => 'Sekolah Lain',
+            'email' => 'lain@example.test',
+        ]);
+
+        $this->actingAs($otherClientUser)
+            ->get(route('client.procurement-documents.index'))
+            ->assertDontSee($document->document_number);
+        $this->get(route('client.procurement-documents.pdf', $document))->assertForbidden();
+    }
+
     public function test_an_invoice_with_a_manual_recipient_can_create_delivery_note_and_full_vendor_package(): void
     {
         Storage::fake('local');

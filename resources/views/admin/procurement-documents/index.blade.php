@@ -67,7 +67,7 @@
                 {{ $activeType ? \App\Models\ProcurementDocument::TYPES[$activeType] : 'Administrasi Rekanan Sekolah' }}
             </h4>
             <small class="text-muted">
-                {{ $activeType ? 'Daftar dokumen dipisahkan berdasarkan jenis agar mudah diperiksa dan diarsipkan.' : 'Kelola surat, BAST, kwitansi, perpajakan, dan paket SPJ per project.' }}
+                {{ $activeType ? 'Daftar dokumen dipisahkan berdasarkan jenis agar mudah diperiksa dan diarsipkan.' : 'Kelola surat, BAST, kwitansi, perpajakan, dan paket SPJ per proyek atau invoice.' }}
             </small>
         </div>
         <a href="{{ route('procurement-documents.create', array_filter(['project_id' => request('project_id'), 'invoice_id' => request('invoice_id'), 'type' => $activeType])) }}"
@@ -85,7 +85,7 @@
             @if(request()->filled('invoice_id'))
                 <input type="hidden" name="invoice_id" value="{{ request('invoice_id') }}">
             @endif
-            <div class="col-md-5 mb-2">
+            <div class="{{ $activeType ? 'col-md-6' : 'col-md-4' }} mb-2">
                 <label>Project</label>
                 <select name="project_id" class="form-control">
                     <option value="">Semua project</option>
@@ -107,7 +107,7 @@
                     </select>
                 </div>
             @endif
-            <div class="col-md-2 mb-2">
+            <div class="{{ $activeType ? 'col-md-4' : 'col-md-3' }} mb-2">
                 <label>Status</label>
                 <select name="status" class="form-control">
                     <option value="">Semua status</option>

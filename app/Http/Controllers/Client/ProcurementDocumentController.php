@@ -19,7 +19,15 @@ class ProcurementDocumentController extends Controller
         abort_unless($client, 403);
 
         $documents = ProcurementDocument::with(['project', 'invoice'])
-            ->whereHas('project', fn ($query) => $query->where('client_id', $client->id))
+            ->where(function ($query) use ($client): void {
+                $query->where(function ($projectDocuments) use ($client): void {
+                    $projectDocuments->whereNotNull('project_id')
+                        ->whereHas('project', fn ($project) => $project->where('client_id', $client->id));
+                })->orWhere(function ($invoiceDocuments) use ($client): void {
+                    $invoiceDocuments->whereNull('project_id')
+                        ->whereHas('invoice', fn ($invoice) => $invoice->where('client_id', $client->id));
+                });
+            })
             ->whereNot('status', 'draft')
             ->latest('document_date')
             ->paginate(\App\Support\Pagination::perPage());
@@ -70,10 +78,7 @@ class ProcurementDocumentController extends Controller
             'signed_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
 
-        if ($procurementDocument->signed_file_path) {
-            Storage::disk('public')->delete($procurementDocument->signed_file_path);
-        }
-
+        $previousPath = $procurementDocument->signed_file_path;
         $path = $request->file('signed_file')->store('procurement-documents/signed', 'public');
 
         $procurementDocument->update([
@@ -81,9 +86,18 @@ class ProcurementDocumentController extends Controller
             'status' => 'signed',
         ]);
 
+        if ($previousPath && $previousPath !== $path) {
+            Storage::disk('public')->delete($previousPath);
+        }
+
+        $clientName = ($procurementDocument->project_id !== null
+            ? $procurementDocument->project?->client?->name
+            : $procurementDocument->invoice?->client?->name)
+            ?? $procurementDocument->recipientName();
+
         AdminNotification::create([
             'title' => 'Dokumen Rekanan Ditandatangani',
-            'message' => $procurementDocument->project->client->name
+            'message' => $clientName
                 .' mengunggah dokumen bertanda tangan '
                 .$procurementDocument->document_number.'.',
         ]);
@@ -94,11 +108,14 @@ class ProcurementDocumentController extends Controller
     private function authorizeDocument(ProcurementDocument $document): void
     {
         $client = auth()->user()->client;
+        $ownedByClient = $client && ($document->project_id !== null
+            ? $document->project()->where('client_id', $client->id)->exists()
+            : $document->invoice()->where('client_id', $client->id)->exists());
 
         abort_unless(
             $client
                 && $document->status !== 'draft'
-                && $document->project()->where('client_id', $client->id)->exists(),
+                && $ownedByClient,
             403,
         );
     }

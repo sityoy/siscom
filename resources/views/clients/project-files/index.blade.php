@@ -1,8 +1,20 @@
 @extends('layouts.client')
 
-@section('page-title', 'File Project')
+@section('page-title', 'File Proyek')
 
 @section('client-content')
+
+<div class="sis-client-projects">
+<header class="sis-client-projects__hero">
+    <div>
+        <span class="sis-projects__eyebrow">Dokumen proyek</span>
+        <h2>File proyek</h2>
+        <p>{{ $project->title }}</p>
+    </div>
+    <a class="btn btn-outline-primary" href="{{ route('client.projects.show', $project) }}">
+        <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i>Kembali ke detail
+    </a>
+</header>
 
 <div class="row">
 
@@ -10,22 +22,13 @@
 
         <div class="col-lg-4 mb-4">
 
-            <div class="card border-0 shadow-sm h-100">
+            <article class="card sis-client-projects__card h-100">
 
                 <div class="card-body">
 
                     <div class="mb-3 text-center">
 
-                        <div class="text-primary" style="
-                            width:70px;
-                            height:70px;
-                            line-height:70px;
-                            border-radius:20px;
-                            background:#eff6ff;
-                            margin:auto;
-                            font-size:30px;
-                        ">
-
+                        <div class="sis-client-projects__file-icon" aria-hidden="true">
                             <i class="fas fa-file-alt"></i>
 
                         </div>
@@ -42,7 +45,7 @@
 
                         <small class="text-muted">
 
-                            {{ $file->created_at->format('d M Y') }}
+                            Diunggah {{ $file->created_at->format('d M Y') }}
 
                         </small>
 
@@ -52,7 +55,7 @@
 
                         <p class="text-muted text-center mb-0">
 
-                            {{ strtoupper(pathinfo($file->file_name, PATHINFO_EXTENSION)) }} file
+                            {{ strtoupper(pathinfo($file->file_name, PATHINFO_EXTENSION)) ?: 'FILE' }}
 
                         </p>
 
@@ -62,9 +65,11 @@
 
                         <a href="{{ asset('storage/' . $file->file_path) }}"
                            target="_blank"
+                           rel="noopener"
+                           aria-label="Unduh file {{ $file->file_name }}"
                            class="btn btn-primary btn-sm">
 
-                            Download File
+                            Unduh file
 
                         </a>
 
@@ -72,7 +77,7 @@
 
                 </div>
 
-            </div>
+            </article>
 
         </div>
 
@@ -80,21 +85,13 @@
 
         <div class="col-12">
 
-            <div class="card border-0 shadow-sm">
+            <div class="card sis-client-projects__empty">
 
                 <div class="card-body text-center py-5">
 
-                    <h4 class="mb-3">
-
-                        Belum Ada File
-
-                    </h4>
-
-                    <p class="text-muted mb-0">
-
-                        File project client akan muncul di sini.
-
-                    </p>
+                    <span class="sis-client-projects__empty-icon" aria-hidden="true"><i class="fas fa-folder-open"></i></span>
+                    <h3 class="h5 mb-2">Belum ada file</h3>
+                    <p class="text-muted mb-0">File yang dibagikan untuk proyek ini akan muncul di sini.</p>
 
                 </div>
 
@@ -106,4 +103,5 @@
 
 </div>
 
+</div>
 @endsection

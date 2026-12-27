@@ -1,34 +1,22 @@
 @extends('layouts.admin')
 
-@section('page-title', 'Project Files')
+@section('page-title', 'File Proyek')
 
 @section('admin-content')
 
-<div class="card">
+<div class="sis-projects">
+<section class="card sis-projects__card">
 
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header sis-projects__heading">
 
         <div>
-
-            <h4 class="mb-0 font-weight-bold">
-
-                {{ $project->title }}
-
-            </h4>
-
-            <small class="text-muted">
-
-                File management project SIS.COM
-
-            </small>
-
+            <span class="sis-projects__eyebrow">Dokumen proyek</span>
+            <h2 class="mb-1">{{ $project->title }}</h2>
+            <p class="mb-0 text-muted">Kelola file yang dibagikan kepada client.</p>
         </div>
 
-        <a href="{{ route('projects.index') }}"
-           class="btn btn-secondary">
-
-            Kembali
-
+        <a href="{{ route('projects.index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i>Kembali ke proyek
         </a>
 
     </div>
@@ -44,11 +32,19 @@
             </div>
 
         @endif
+        @if($errors->any())
+            <div class="alert alert-danger" role="alert">
+                @foreach($errors->all() as $error)
+                    <div>{{ $error }}</div>
+                @endforeach
+            </div>
+        @endif
 
         {{-- UPLOAD --}}
         <form action="{{ route('project.files.store', $project->id) }}"
               method="POST"
-              enctype="multipart/form-data">
+              enctype="multipart/form-data"
+              class="sis-projects__upload">
 
             @csrf
 
@@ -59,6 +55,7 @@
                     <input type="file"
                            name="file"
                            class="form-control"
+                           accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.rar,.png,.jpg,.jpeg"
                            required>
 
                 </div>
@@ -80,9 +77,10 @@
         <hr>
 
         {{-- FILE TABLE --}}
-        <div class="table-responsive">
+        <p class="sis-table-hint">Format: PDF, Word, Excel, ZIP/RAR, JPG, atau PNG · Maksimal 10 MB.</p>
+        <div class="table-responsive sis-projects__table-wrap" role="region" aria-label="File proyek, dapat digulir ke samping" tabindex="0">
 
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle sis-projects__file-table">
 
                 <thead>
 
@@ -163,7 +161,7 @@
 
                             <td>
 
-                                {{ $size }} KB
+                                {{ number_format($size, 1, ',', '.') }} KB
 
                             </td>
 
@@ -177,9 +175,11 @@
 
                                 <a href="{{ asset('storage/' . $file->file_path) }}"
                                    target="_blank"
+                                   rel="noopener"
+                                   aria-label="Unduh file {{ $file->file_name }}"
                                    class="btn btn-success btn-sm">
 
-                                    Download
+                                    Unduh
 
                                 </a>
 
@@ -192,6 +192,8 @@
 
                                     <button
                                         class="btn btn-danger btn-sm"
+                                        type="submit"
+                                        aria-label="Hapus file {{ $file->file_name }}"
                                         onclick="return confirm('Hapus file ini?')">
 
                                         Hapus
@@ -211,7 +213,7 @@
                             <td colspan="6"
                                 class="text-center text-muted py-5">
 
-                                Belum ada file project 😄🔥
+                                Belum ada file. Unggah dokumen agar dapat dibagikan kepada client.
 
                             </td>
 
@@ -223,6 +225,7 @@
 
             </table>
 
+        </section>
         </div>
 
     </div>

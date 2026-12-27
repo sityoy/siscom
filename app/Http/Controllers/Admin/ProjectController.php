@@ -6,7 +6,6 @@ use App\Models\Client;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use App\Models\ProjectFile;
 use App\Models\Notification;
 use App\Services\ProjectInvoiceSyncService;
 
@@ -27,7 +26,7 @@ class ProjectController extends Controller
 
     public function create()
     {
-        $clients = Client::all();
+        $clients = Client::query()->orderBy('company')->orderBy('name')->get();
 
         return view(
             'admin.projects.create',
@@ -37,80 +36,12 @@ class ProjectController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-
-            'client_id' => 'required|exists:clients,id',
-
-            'title' => 'required|string|max:255',
-
-            'budget' => 'nullable|numeric|min:0',
-
-            'late_fee_active' => 'nullable|boolean',
-
-            'late_fee_per_month' => 'nullable|required_if:late_fee_active,1|numeric|min:0',
-
-            'deadline' => 'nullable|date',
-
-            'progress' => 'nullable|integer|min:0|max:100',
-
-        ]);
-
-        $lateFeeActive = $request->boolean('late_fee_active');
-
-        $status = $request->status;
-
-        if ($request->progress >= 100) {
-
-            $status = 'completed';
-
-        } elseif ($request->progress > 0) {
-
-            $status = 'progress';
-
-        } else {
-
-            $status = 'pending';
-
-        }
-
-        $project = Project::create([
-
-            'client_id'   => $request->client_id,
-
-            'title'       => $request->title,
-
-            'description' => $request->description,
-
-            'budget'      => $request->budget,
-
-            'late_fee_active' => $lateFeeActive,
-
-            'late_fee_per_month' => $lateFeeActive
-                ? $request->late_fee_per_month
-                : null,
-
-            'deadline'    => $request->deadline,
-
-            'status'      => $status,
-
-            'progress'    => $request->progress ?? 0,
-
-
-
-        ]);
+        $project = Project::create($this->validatedProjectData($request));
 
         Notification::create([
-
             'client_id' => $project->client_id,
-
             'title' => 'Project Baru',
-
-            'message' =>
-                'Project baru dibuat: ' .
-                $project->title,
-
-
-
+            'message' => 'Project baru dibuat: '.$project->title,
         ]);
 
         return redirect()
@@ -125,7 +56,7 @@ class ProjectController extends Controller
 
     public function edit(Project $project)
     {
-        $clients = Client::all();
+        $clients = Client::query()->orderBy('company')->orderBy('name')->get();
 
         return view(
             'admin.projects.edit',
@@ -136,72 +67,9 @@ class ProjectController extends Controller
         );
     }
 
-    public function update(
-        Request $request,
-        Project $project
-    ) {
-
-        $request->validate([
-
-            'client_id' => 'required|exists:clients,id',
-
-            'title' => 'required|string|max:255',
-
-            'budget' => 'nullable|numeric|min:0',
-
-            'late_fee_active' => 'nullable|boolean',
-
-            'late_fee_per_month' => 'nullable|required_if:late_fee_active,1|numeric|min:0',
-
-            'deadline' => 'nullable|date',
-
-            'progress' => 'nullable|integer|min:0|max:100',
-
-        ]);
-
-        $lateFeeActive = $request->boolean('late_fee_active');
-
-        $status = $request->status;
-
-            if($request->progress >= 100){
-
-                $status = 'completed';
-
-            }
-            elseif($request->progress > 0){
-
-                $status = 'progress';
-
-            }
-            elseif($request->progress == 0){
-
-                $status = 'pending';
-
-            }
-
-        $project->update([
-
-            'client_id'   => $request->client_id,
-
-            'title'       => $request->title,
-
-            'description' => $request->description,
-
-            'budget'      => $request->budget,
-
-            'late_fee_active' => $lateFeeActive,
-
-            'late_fee_per_month' => $lateFeeActive
-                ? $request->late_fee_per_month
-                : null,
-
-            'deadline'    => $request->deadline,
-
-            'status'      => $status,
-
-            'progress'    => $request->progress ?? 0,
-
-        ]);
+    public function update(Request $request, Project $project)
+    {
+        $project->update($this->validatedProjectData($request));
 
         app(ProjectInvoiceSyncService::class)
             ->syncOpenInvoicesFromProject($project->fresh());
@@ -266,5 +134,42 @@ class ProjectController extends Controller
             'success',
             'Project berhasil dihapus'
         );
+    }
+
+    private function validatedProjectData(Request $request): array
+    {
+        $data = $request->validate([
+            'client_id' => 'required|integer|exists:clients,id',
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string|max:10000',
+            'budget' => 'nullable|numeric|min:0|max:9999999999999',
+            'status' => 'required|in:pending,progress,completed,cancelled',
+            'late_fee_active' => 'nullable|boolean',
+            'late_fee_per_month' => 'nullable|required_if:late_fee_active,1|numeric|min:0|max:9999999999999',
+            'deadline' => 'nullable|date',
+            'progress' => 'nullable|integer|min:0|max:100',
+        ]);
+
+        $data['late_fee_active'] = $request->boolean('late_fee_active');
+        $data['late_fee_per_month'] = $data['late_fee_active']
+            ? ($data['late_fee_per_month'] ?? null)
+            : null;
+        $data['progress'] = (int) ($data['progress'] ?? 0);
+
+        if ($data['status'] === 'cancelled') {
+            return $data;
+        }
+
+        if ($data['status'] === 'completed') {
+            $data['progress'] = 100;
+        } elseif ($data['progress'] >= 100) {
+            $data['status'] = 'completed';
+        } elseif ($data['progress'] > 0) {
+            $data['status'] = 'progress';
+        } else {
+            $data['status'] = 'pending';
+        }
+
+        return $data;
     }
 }

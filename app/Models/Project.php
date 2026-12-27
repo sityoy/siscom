@@ -35,7 +35,8 @@ class Project extends Model
 
     public function isComplete(): bool
     {
-        return $this->status === 'completed' || $this->progress >= 100;
+        return $this->status !== 'cancelled'
+            && ($this->status === 'completed' || $this->progress >= 100);
     }
 
     public function client()

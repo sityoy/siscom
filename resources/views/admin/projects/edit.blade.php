@@ -1,24 +1,21 @@
 @extends('layouts.admin')
 
-@section('page-title', 'Edit Project')
+@section('page-title', 'Edit Proyek')
 
 @section('admin-content')
 
-<div class="card">
+<div class="sis-projects">
+<section class="card sis-projects__card sis-projects__form-card">
 
-    <div class="card-header">
-
-        <h4 class="mb-0 font-weight-bold">
-
-            Edit Project
-
-        </h4>
-
-        <small class="text-muted">
-
-            Perbarui data project client SIS.COM
-
-        </small>
+    <div class="card-header sis-projects__heading">
+        <div>
+            <span class="sis-projects__eyebrow">Manajemen proyek</span>
+            <h2 class="mb-1">Edit proyek</h2>
+            <p class="mb-0 text-muted">Perbarui informasi, progress, dan ketentuan proyek.</p>
+        </div>
+        <a href="{{ route('projects.index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i>Kembali ke proyek
+        </a>
 
     </div>
 
@@ -29,135 +26,141 @@
         @method('PUT')
 
         <div class="card-body">
+            @if($errors->any())
+                <div class="alert alert-danger" role="alert" aria-labelledby="project-errors-title">
+                    <strong id="project-errors-title">Periksa kembali data proyek.</strong>
+                    <ul class="mb-0 mt-2">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <div class="row">
 
                 {{-- CLIENT --}}
                 <div class="col-md-6 mb-3">
 
-                    <label>Client</label>
+                    <label for="project-client">Client</label>
 
                     <select name="client_id"
-                            class="form-control"
+                            id="project-client"
+                            class="form-control @error('client_id') is-invalid @enderror"
                             required>
 
                         @foreach($clients as $client)
 
                             <option value="{{ $client->id }}"
-                                @selected($project->client_id == $client->id)>
+                                @selected((string) old('client_id', $project->client_id) === (string) $client->id)>
 
-                                {{ $client->name }}
+                                {{ $client->company ?: $client->name }}
 
                             </option>
 
                         @endforeach
 
                     </select>
+                    @error('client_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
                 </div>
 
                 {{-- STATUS --}}
                 <div class="col-md-6 mb-3">
 
-                    <label>Status</label>
+                    <label for="project-status">Status</label>
 
                     <select name="status"
-                            class="form-control">
+                            id="project-status"
+                            class="form-control @error('status') is-invalid @enderror">
 
-                        <option value="pending"
-                            @selected($project->status == 'pending')>
+                        <option value="pending" @selected(old('status', $project->status) === 'pending')>Menunggu</option>
 
-                            Pending
+                        <option value="progress" @selected(old('status', $project->status) === 'progress')>Berjalan</option>
 
-                        </option>
+                        <option value="completed" @selected(old('status', $project->status) === 'completed')>Selesai</option>
 
-                        <option value="progress"
-                            @selected($project->status == 'progress')>
-
-                            Progress
-
-                        </option>
-
-                        <option value="completed"
-                            @selected($project->status == 'completed')>
-
-                            Selesai
-
-                        </option>
-
-                        <option value="cancelled"
-                            @selected($project->status == 'cancelled')>
-
-                            Cancelled
-
-                        </option>
+                        <option value="cancelled" @selected(old('status', $project->status) === 'cancelled')>Dibatalkan</option>
 
                     </select>
+                    <small class="form-text text-muted">Progress 0% berarti Menunggu, 1-99% Berjalan, dan 100% Selesai. Status Dibatalkan dapat dipilih manual.</small>
+                    @error('status') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
                 </div>
 
             </div>
 
-            {{-- TITLE --}}
             <div class="mb-3">
 
-                <label>Nama Project</label>
+                <label for="project-title">Nama proyek</label>
 
                 <input type="text"
+                       id="project-title"
                        name="title"
-                       class="form-control"
+                       class="form-control @error('title') is-invalid @enderror"
                        value="{{ old('title', $project->title) }}"
+                       maxlength="255"
                        required>
+                @error('title') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
             </div>
 
-            {{-- DESCRIPTION --}}
             <div class="mb-3">
 
-                <label>Description</label>
+                <label for="project-description">Deskripsi</label>
 
                 <textarea name="description"
+                          id="project-description"
                           class="form-control"
-                          rows="4">{{ old('description', $project->description) }}</textarea>
+                          rows="4"
+                          maxlength="10000">{{ old('description', $project->description) }}</textarea>
+                @error('description') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
 
             </div>
 
             <div class="row">
 
-                {{-- BUDGET --}}
                 <div class="col-md-6 mb-3">
 
-                    <label>Budget</label>
+                    <label for="project-budget">Anggaran (Rp)</label>
 
                     <input type="number"
                            name="budget"
-                           class="form-control"
+                           id="project-budget"
+                           min="0"
+                           max="9999999999999"
+                           step="0.01"
+                           class="form-control @error('budget') is-invalid @enderror"
                            value="{{ \App\Support\Rupiah::input(old('budget', $project->budget)) }}">
+                    @error('budget') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
                 </div>
 
                 <div class="col-md-6 mb-3">
 
-                    <label>Progress (%)</label>
+                    <label for="project-progress">Progress (%)</label>
 
                     <input type="number"
                         name="progress"
-                        class="form-control"
-                        value="{{ $project->progress ?? 0 }}"
+                        id="project-progress"
+                        class="form-control @error('progress') is-invalid @enderror"
+                        value="{{ old('progress', $project->progress ?? 0) }}"
                         min="0"
                         max="100">
+                    @error('progress') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
                 </div>
 
-                {{-- DEADLINE --}}
                 <div class="col-md-6 mb-3">
 
-                    <label>Deadline</label>
+                    <label for="project-deadline">Tenggat waktu</label>
 
                     <input type="date"
                            name="deadline"
-                           class="form-control"
-                           value="{{ old('deadline', $project->deadline) }}">
+                           class="form-control @error('deadline') is-invalid @enderror"
+                           id="project-deadline"
+                           value="{{ old('deadline', $project->deadline ? \Carbon\Carbon::parse($project->deadline)->format('Y-m-d') : '') }}">
+                    @error('deadline') <div class="invalid-feedback">{{ $message }}</div> @enderror
 
                 </div>
 
@@ -165,7 +168,7 @@
 
             <hr>
 
-            <h5 class="font-weight-bold">Denda Keterlambatan</h5>
+            <h3 class="h5 font-weight-bold">Denda keterlambatan pembayaran</h3>
 
             <div class="form-check mb-3">
 
@@ -183,7 +186,7 @@
                 <label class="form-check-label"
                        for="late_fee_active">
 
-                    Aktifkan denda keterlambatan pembayaran
+                    Aktifkan denda
 
                 </label>
 
@@ -193,13 +196,15 @@
 
                 <div class="col-md-6 mb-3">
 
-                    <label>Denda per 30 Hari</label>
+                    <label for="project-late-fee">Denda per 30 hari (Rp)</label>
 
                     <input type="number"
                            name="late_fee_per_month"
+                           id="project-late-fee"
                            class="form-control @error('late_fee_per_month') is-invalid @enderror"
                            value="{{ \App\Support\Rupiah::input(old('late_fee_per_month', $project->late_fee_per_month ?? 100000)) }}"
                            min="0"
+                           max="9999999999999"
                            step="1000">
 
                     @error('late_fee_per_month')
@@ -210,10 +215,7 @@
 
                 <div class="col-md-6 mb-3 d-flex align-items-end">
 
-                    <small class="text-muted">
-                        Denda dihitung setiap 30 hari setelah jatuh tempo invoice
-                        dan dibulatkan ke atas.
-                    </small>
+                    <small class="text-muted">Berlaku pada invoice yang terlambat; perhitungan dilakukan per 30 hari.</small>
 
                 </div>
 
@@ -221,25 +223,16 @@
 
         </div>
 
-        <div class="card-footer d-flex justify-content-between">
-
-            <a href="{{ route('projects.index') }}"
-               class="btn btn-secondary">
-
-                Kembali
-
-            </a>
-
-            <button class="btn btn-primary">
-
-                Update Project
-
+        <div class="card-footer sis-projects__form-footer">
+            <a href="{{ route('projects.index') }}" class="btn btn-outline-secondary">Batal</a>
+            <button class="btn btn-primary" type="submit">
+                <i class="fas fa-save mr-2" aria-hidden="true"></i>Simpan perubahan
             </button>
-
         </div>
 
     </form>
 
+</section>
 </div>
 
 @endsection

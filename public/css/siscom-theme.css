@@ -638,6 +638,91 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .dark-mode .sis-page-content .modal-header,
 .dark-mode .sis-page-content .modal-footer { background: var(--sis-surface-soft); }
 
+.sis-school-registration,
+.sis-school-proposal { display: grid; gap: 18px; }
+.sis-school-registration > .card,
+.sis-school-proposal > form > .card { margin-bottom: 0; }
+.sis-school-registration__hero,
+.sis-school-proposal__hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 26px 30px;
+    border: 1px solid rgba(147, 197, 253, .38);
+    border-radius: var(--sis-radius);
+    background: linear-gradient(115deg, #102a56, #1d4ed8 72%, #0e7490);
+    box-shadow: var(--sis-shadow);
+    color: #fff;
+}
+.sis-school-registration__hero h1,
+.sis-school-proposal__hero h1 { margin: 3px 0 7px; color: #fff; font-size: clamp(22px, 2vw, 29px); font-weight: 800; }
+.sis-school-registration__hero p,
+.sis-school-proposal__hero p { margin: 0; color: #dbeafe; }
+.sis-school-registration__hero .btn { flex: 0 0 auto; border: 0; color: #1d4ed8; font-weight: 800; }
+.sis-school-proposal__hero .btn { flex: 0 0 auto; border-color: rgba(255, 255, 255, .7); color: #fff; }
+.sis-school-registration__eyebrow { color: #bfdbfe; font-size: 11px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; }
+.sis-school-registration__card { overflow: hidden; border: 1px solid var(--sis-border); }
+.sis-school-registration__card > .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 72px;
+    border-bottom: 1px solid var(--sis-border);
+    background: var(--sis-surface);
+}
+.sis-school-registration__card .card-title { margin: 0; font-size: 16px; }
+.sis-school-registration__subtitle { margin: 5px 0 0; color: var(--sis-muted); font-size: 12px; }
+.sis-school-registration__icon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border-radius: 12px; background: #eff6ff; color: var(--sis-primary); }
+.sis-school-registration #hubungkan form > label { display: inline-block; width: calc(50% - 8px); margin-right: 8px; vertical-align: top; font-weight: 700; }
+.sis-school-registration #hubungkan form > label:first-of-type,
+.sis-school-registration #hubungkan form > fieldset > label { display: block; width: 100%; margin-right: 0; }
+.sis-module-picker { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--sis-border); border-radius: 13px; background: var(--sis-surface-soft); }
+.sis-module-picker legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 0 0 8px; color: var(--sis-text); font-weight: 800; }
+.sis-module-picker__count { flex: 0 0 auto; padding: 4px 9px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 800; }
+.sis-module-picker__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 9px; }
+.sis-module-picker__option {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    margin: 0 !important;
+    padding: 10px 12px;
+    border: 1px solid var(--sis-border);
+    border-radius: 10px;
+    background: var(--sis-surface);
+    color: var(--sis-text);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    transition: border-color .15s ease, background-color .15s ease, opacity .15s ease;
+}
+.sis-module-picker__option:has(input:checked) { border-color: #60a5fa; background: #eff6ff; color: #1e40af; }
+.sis-module-picker__option:has(input:disabled:not(:checked)) { cursor: not-allowed; opacity: .48; }
+.sis-module-picker__option input { flex: 0 0 auto; margin: 0; }
+.sis-school-proposal__package { margin: 0; border: 1px solid transparent; border-radius: 12px; transition: border-color .15s ease, background-color .15s ease; }
+.sis-school-proposal__package:has(input[name="packages[]"]:checked) { border-color: #bfdbfe; background: #f8fbff; }
+.sis-school-proposal__modules { margin-top: 18px !important; }
+.sis-school-proposal__modules > p:last-child { font-size: 12px; line-height: 1.5; }
+.sis-school-proposal .proposal-actions { gap: 10px; }
+.dark-mode .sis-school-registration__hero,
+.dark-mode .sis-school-proposal__hero { border-color: #1e3a5f; background: linear-gradient(115deg, #142b49, #153768 72%, #164e63); }
+.dark-mode .sis-school-registration__hero .btn { background: #dbeafe; }
+.dark-mode .sis-school-registration__icon { background: #1e3a5f; color: #93c5fd; }
+.dark-mode .sis-module-picker__count { border-color: #1e3a5f; background: #1e3a5f; color: #bfdbfe; }
+.dark-mode .sis-module-picker__option:has(input:checked),
+.dark-mode .sis-school-proposal__package:has(input[name="packages[]"]:checked) { border-color: #1d4ed8; background: #142b49; color: #bfdbfe; }
+
+@media screen and (max-width: 767.98px) {
+    .sis-school-registration__hero,
+    .sis-school-proposal__hero { align-items: flex-start; flex-direction: column; padding: 21px; }
+    .sis-school-registration__hero .btn,
+    .sis-school-proposal__hero .btn { width: 100%; }
+    .sis-school-registration #hubungkan form > label { display: block; width: 100%; margin-right: 0; }
+    .sis-module-picker__options { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+
 .sis-users__intro {
     display: flex;
     align-items: center;
@@ -742,4 +827,86 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
     .sis-users__form-footer { align-items: flex-start; flex-direction: column; padding: 13px 15px !important; }
     .sis-users__form-actions { width: 100%; }
     .sis-users__form-actions .btn { flex: 1; }
+}
+
+.sis-projects,
+.sis-client-projects { display: grid; gap: 18px; min-width: 0; }
+.sis-projects__card { margin-bottom: 0; overflow: hidden; }
+.sis-projects__heading {
+    min-height: 82px;
+    gap: 18px;
+    padding: 18px 22px !important;
+    border-bottom: 1px solid var(--sis-border);
+    background: var(--sis-surface) !important;
+}
+.sis-projects__heading h2 { color: var(--sis-text); font-size: 19px; font-weight: 800; }
+.sis-projects__heading p { font-size: 12px; }
+.sis-projects__eyebrow { color: var(--sis-primary); font-size: 10px; font-weight: 800; letter-spacing: .9px; text-transform: uppercase; }
+.sis-projects__primary-action { flex: 0 0 auto; font-weight: 800; }
+.sis-projects__table-wrap { border: 1px solid var(--sis-border); border-radius: 12px; }
+.sis-projects__table { min-width: 1120px; margin-bottom: 0; }
+.sis-projects__table thead th { white-space: nowrap; }
+.sis-projects__actions { display: flex; min-width: 310px; flex-wrap: wrap; gap: 6px; }
+.sis-projects__actions .btn { margin: 0; }
+.sis-projects__progress { min-width: 90px; height: 22px; overflow: hidden; border-radius: 999px; background: var(--sis-surface-soft); }
+.sis-projects__progress .progress-bar { min-width: 0; font-size: 10px; font-weight: 800; }
+.sis-projects__form-card { max-width: 1000px; margin: 0 auto; overflow: hidden; }
+.sis-projects__form-card .card-body { padding: 24px; }
+.sis-projects__form-card label { color: var(--sis-text); font-size: 12px; font-weight: 700; }
+.sis-projects__form-footer { display: flex; justify-content: space-between; gap: 12px; padding: 14px 22px !important; }
+.sis-projects__upload { padding: 16px; border: 1px solid var(--sis-border); border-radius: 12px; background: var(--sis-surface-soft); }
+.sis-projects__file-table { min-width: 780px; margin-bottom: 0; }
+.sis-projects__file-table thead th { white-space: nowrap; }
+.sis-client-projects__hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 22px 26px;
+    border: 1px solid #cfe1ff;
+    border-radius: var(--sis-radius);
+    background: linear-gradient(110deg, #eff6ff, #fff 65%, #ecfeff);
+    box-shadow: var(--sis-shadow);
+}
+.sis-client-projects__hero h2 { margin: 3px 0 5px; color: var(--sis-text); font-size: clamp(20px, 2vw, 27px); font-weight: 800; overflow-wrap: anywhere; }
+.sis-client-projects__hero p { margin: 0; color: var(--sis-muted); font-size: 13px; }
+.sis-client-projects__count { flex: 0 0 auto; padding: 8px 13px; border: 1px solid var(--sis-border); border-radius: 999px; background: var(--sis-surface); color: var(--sis-primary); font-size: 12px; font-weight: 800; }
+.sis-client-projects__card,
+.sis-client-projects__side-card { height: 100%; margin-bottom: 0; border-color: var(--sis-border) !important; }
+.sis-client-projects__card .card-body { display: flex; flex-direction: column; }
+.sis-client-projects__card h3 { color: var(--sis-text); font-size: 17px; overflow-wrap: anywhere; }
+.sis-client-projects__description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.sis-client-projects__progress { height: 10px; overflow: hidden; border-radius: 999px; background: var(--sis-surface-soft); }
+.sis-client-projects__detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sis-client-projects__detail-description { min-height: 52px; white-space: pre-line; overflow-wrap: anywhere; }
+.sis-client-projects__side-card .card-header { border-bottom: 1px solid var(--sis-border) !important; }
+.sis-client-projects__file-row { gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--sis-border); }
+.sis-client-projects__file-row:last-child { margin-bottom: 0 !important; border-bottom: 0; }
+.sis-client-projects__file-row > div { min-width: 0; }
+.sis-client-projects__file-icon,
+.sis-client-projects__empty-icon { display: grid; width: 62px; height: 62px; margin: 0 auto; place-items: center; border-radius: 18px; background: #eff6ff; color: var(--sis-primary); font-size: 25px; }
+.sis-client-projects__empty { border: 1px dashed var(--sis-border) !important; box-shadow: none !important; text-align: center; }
+.sis-client-projects__empty-icon { margin-bottom: 12px; }
+.dark-mode .sis-projects__heading { border-color: var(--sis-border); }
+.dark-mode .sis-projects__eyebrow { color: var(--sis-link); }
+.dark-mode .sis-projects__upload { border-color: var(--sis-border); background: var(--sis-surface-soft); }
+.dark-mode .sis-client-projects__hero { border-color: var(--sis-border); background: linear-gradient(110deg, #142b49, #0f1b2e 65%, #123044); }
+.dark-mode .sis-client-projects__count { border-color: var(--sis-border); background: var(--sis-surface-soft); color: var(--sis-link); }
+.dark-mode .sis-client-projects__file-icon,
+.dark-mode .sis-client-projects__empty-icon { background: #1e3a5f; color: #93c5fd; }
+
+@media (max-width: 767.98px) {
+    .sis-projects__heading { align-items: flex-start; flex-direction: column; padding: 17px !important; }
+    .sis-projects__primary-action { width: 100%; }
+    .sis-projects__form-card .card-body { padding: 17px; }
+    .sis-projects__form-footer { padding: 13px 17px !important; }
+    .sis-projects__upload .row { row-gap: 8px; }
+    .sis-client-projects__hero { align-items: flex-start; flex-direction: column; padding: 18px; }
+    .sis-client-projects__hero > .btn { width: 100%; }
+}
+
+@media (max-width: 479.98px) {
+    .sis-projects__form-footer { align-items: stretch; flex-direction: column-reverse; }
+    .sis-projects__form-footer .btn { width: 100%; }
+    .sis-client-projects__count { align-self: flex-start; }
 }

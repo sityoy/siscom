@@ -14,7 +14,9 @@ use BaconQrCode\Writer;
 use App\Support\NumberedPdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -39,6 +41,12 @@ class SchoolProposalController extends Controller
         'school' => 'required|string|max:150',
         'date' => 'required|date_format:Y-m-d',
         'reference' => 'required|regex:/^[A-F0-9]{16}$/',
+    ];
+
+    private const ROMAN_MONTHS = [
+        1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV',
+        5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII',
+        9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
     ];
 
     private const DETAILS = [
@@ -68,6 +76,7 @@ class SchoolProposalController extends Controller
             'signatureModes' => Invoice::COMPANY_SIGNATURE_MODES,
             'cbtBases' => SchoolCbtPricing::BASES,
             'modules' => array_diff_key(SchoolRegistrationController::MODULES, ['cbt'=>true]),
+            'proposalToken' => (string) Str::uuid(),
         ]);
     }
 
@@ -87,7 +96,7 @@ class SchoolProposalController extends Controller
             'school' => self::VERIFY_FIELDS['school'],
             'date' => self::VERIFY_FIELDS['date'],
             'output' => ['nullable', Rule::in(['pdf', 'print', 'docx'])],
-            'letter_number' => 'nullable|string|max:80',
+            'proposal_token' => 'nullable|uuid',
             'proposal_format' => ['sometimes', 'required', Rule::in(array_keys(self::FORMATS))],
             'company_signature_mode' => ['sometimes', 'required', Rule::in(array_keys(Invoice::COMPANY_SIGNATURE_MODES))],
             'signer' => 'exclude_if:proposal_format,principal|nullable|string|max:100',
@@ -98,15 +107,17 @@ class SchoolProposalController extends Controller
             'cbt_basis'=>['nullable',Rule::in(array_keys(SchoolCbtPricing::BASES))],
             'cbt_units'=>'nullable|integer|min:1|max:100000',
             'cbt_note'=>'nullable|string|max:500',
-            'modules' => [Rule::requiredIf(fn () => in_array('pilihan', (array) $request->input('packages'), true)), 'nullable', 'array', 'min:1', 'max:3'],
+            'modules' => [Rule::requiredIf(fn () => in_array('pilihan', (array) $request->input('packages'), true)), 'nullable', 'array', 'min:1', 'max:2'],
             'modules.*' => ['required', 'distinct', Rule::in(array_keys($modules))],
         ], [
             'modules.required' => 'Pilih minimal 1 modul untuk paket CBT + Modul Pilihan.',
             'modules.min' => 'Pilih minimal 1 modul.',
-            'modules.max' => 'Pilih maksimal 3 modul. '.self::MODULE_NOTICE,
+            'modules.max' => 'Pilih maksimal 2 modul pilihan karena CBT sudah termasuk dalam batas 3 modul. '.self::MODULE_NOTICE,
         ]);
         $output = $data['output'] ?? 'pdf';
         unset($data['output']);
+        $proposalToken = $data['proposal_token'] ?? (string) Str::uuid();
+        unset($data['proposal_token']);
         $principal = ($data['proposal_format'] ?? 'standard') === 'principal';
         $signatureMode = $data['company_signature_mode'] ?? 'blank';
         $approvalImages = $signatureMode === 'artwork' && $artwork->exists() ? $artwork->images() : [];
@@ -117,6 +128,7 @@ class SchoolProposalController extends Controller
         }
 
         $company = CompanySetting::first();
+        $data['letter_number'] = $this->reserveLetterNumber($data, $proposalToken);
         $verification = $signatureMode === 'blank' ? null : $this->verification($data);
         $logo = $company?->logo ? storage_path('app/public/'.$company->logo) : '';
         $document = [
@@ -140,6 +152,58 @@ class SchoolProposalController extends Controller
         $pdf = NumberedPdf::loadView('admin.school-registrations.proposal-pdf', $document)->setPaper('a4');
 
         return $output === 'print' ? $pdf->stream($filename.'.pdf') : $pdf->download($filename.'.pdf');
+    }
+
+    private function reserveLetterNumber(array $data, string $proposalToken): string
+    {
+        $year = (int) substr($data['date'], 0, 4);
+        $month = (int) substr($data['date'], 5, 2);
+        $payloadHash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
+
+        return DB::transaction(function () use ($data, $month, $payloadHash, $proposalToken, $year): string {
+            DB::table('school_proposal_sequences')->insertOrIgnore([
+                'year' => $year,
+                'last_number' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $sequence = DB::table('school_proposal_sequences')
+                ->where('year', $year)
+                ->lockForUpdate()
+                ->first();
+            $existing = DB::table('school_proposal_letters')
+                ->where('proposal_token', $proposalToken)
+                ->where('payload_hash', $payloadHash)
+                ->first();
+
+            if ($existing) {
+                return $existing->letter_number;
+            }
+
+            $number = (int) $sequence->last_number + 1;
+            $letterNumber = sprintf(
+                '%03d/SIS/%s/%04d',
+                $number,
+                self::ROMAN_MONTHS[$month],
+                $year,
+            );
+
+            DB::table('school_proposal_sequences')->where('year', $year)->update([
+                'last_number' => $number,
+                'updated_at' => now(),
+            ]);
+            DB::table('school_proposal_letters')->insert([
+                'proposal_token' => $proposalToken,
+                'payload_hash' => $payloadHash,
+                'year' => $year,
+                'sequence' => $number,
+                'letter_number' => $letterNumber,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $letterNumber;
+        }, 3);
     }
 
     private function verification(array $data): array

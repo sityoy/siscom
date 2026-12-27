@@ -65,7 +65,7 @@
                             <small class="d-block text-muted">{{ ($invoice->invoice_date ?? $invoice->created_at)?->format('d M Y') ?? '—' }}</small>
                         </td>
                         <td>
-                            <strong>{{ $invoice->recipientName() }}</strong>
+                            <strong>{{ $invoice->recipientName() ?: 'Penerima belum diisi' }}</strong>
                             <small class="text-muted text-break d-block">{{ $invoice->billingEmail() }}</small>
                         </td>
                         <td>

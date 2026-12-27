@@ -1,82 +1,54 @@
 @extends('layouts.client')
 
-@section('page-title', 'Detail Project')
+@section('page-title', 'Detail Proyek')
 
 @section('client-content')
+
+<div class="sis-client-projects">
+<header class="sis-client-projects__hero">
+    <div>
+        <span class="sis-projects__eyebrow">Detail proyek</span>
+        <h2>{{ $project->title }}</h2>
+        <p>Informasi progress, dokumen, dan invoice proyek Anda.</p>
+    </div>
+    <a class="btn btn-outline-primary" href="{{ route('client.projects') }}">
+        <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i>Kembali ke proyek
+    </a>
+</header>
 
 <div class="row">
 
     {{-- PROJECT DETAIL --}}
     <div class="col-lg-8 mb-4">
 
-        <div class="card border-0 shadow-sm">
+        <section class="card sis-client-projects__card">
 
             <div class="card-body">
 
-                <div class="d-flex
-                            justify-content-between
-                            align-items-start">
-
-                    <div>
-
-                        <h3 class="font-weight-bold">
-
-                            {{ $project->title }}
-
-                        </h3>
-
-                        <small class="text-muted">
-
-                            Dibuat:
-                            {{ $project->created_at->format('d M Y') }}
-
-                        </small>
-
-                    </div>
-
-                    <div>
-
-                        @if($project->isComplete())
-
-                            <span class="badge bg-success">
-
-                                Selesai
-
-                            </span>
-
-                        @elseif($project->status == 'pending')
-
-                            <span class="badge bg-warning">
-
-                                Pending
-
-                            </span>
-
-                        @else
-
-                            <span class="badge bg-primary">
-
-                                Progress
-
-                            </span>
-
-                        @endif
-
-                    </div>
-
+                <div class="sis-client-projects__detail-heading">
+                    <small class="text-muted">Dibuat {{ $project->created_at->format('d M Y') }}</small>
+                    @if($project->isComplete())
+                        <span class="badge badge-success">Selesai</span>
+                    @elseif($project->status === 'cancelled')
+                        <span class="badge badge-danger">Dibatalkan</span>
+                    @elseif($project->status === 'pending')
+                        <span class="badge badge-warning">Menunggu</span>
+                    @else
+                        <span class="badge badge-primary">Berjalan</span>
+                    @endif
                 </div>
 
                 <hr>
 
-                <h5 class="font-weight-bold mb-3">
+                <h3 class="h5 font-weight-bold mb-3">
 
-                    Deskripsi Project
+                    Deskripsi proyek
 
-                </h5>
+                </h3>
 
-                <p class="text-muted">
+                <p class="text-muted mb-0 sis-client-projects__detail-description">
 
-                    {{ $project->description ?? '-' }}
+                    {{ $project->description ?: 'Belum ada deskripsi proyek.' }}
 
                 </p>
 
@@ -89,7 +61,7 @@
 
                         <strong>
 
-                            Progress
+                            Progress proyek
 
                         </strong>
 
@@ -101,11 +73,12 @@
 
                     </div>
 
-                    <div class="progress"
-                         style="height:12px;
-                                border-radius:20px;">
+                    <div class="progress sis-client-projects__progress" role="progressbar"
+                         aria-label="Progress {{ $project->title }}"
+                         aria-valuenow="{{ $project->progress ?? 0 }}" aria-valuemin="0" aria-valuemax="100">
 
-                        <div class="progress-bar bg-primary"
+                        <div class="progress-bar {{ $project->status === 'cancelled' ? 'bg-secondary' : ($project->isComplete() ? 'bg-success' : 'bg-primary') }}"
+                             aria-hidden="true"
                              style="
                                 width:
                                 {{ $project->progress ?? 0 }}%;
@@ -122,7 +95,7 @@
 
                     <small class="text-muted d-block">
 
-                        Deadline
+                        Tenggat waktu
 
                     </small>
 
@@ -132,8 +105,8 @@
                             Selesai
                         @else
                             {{ $project->deadline
-                            ? \Carbon\Carbon::parse($project->deadline)->format('d M Y')
-                            : '-' }}
+                                ? \Carbon\Carbon::parse($project->deadline)->format('d M Y')
+                                : 'Belum ditentukan' }}
                         @endif
 
                     </strong>
@@ -163,7 +136,7 @@
 
             </div>
 
-        </div>
+        </section>
 
     </div>
 
@@ -171,30 +144,30 @@
     <div class="col-lg-4">
 
         {{-- FILES --}}
-        <div class="card border-0 shadow-sm mb-4">
+        <section class="card sis-client-projects__side-card mb-4">
 
-            <div class="card-header bg-white border-0">
-
-                <h5 class="mb-0 font-weight-bold">
-
-                    Project Files
-
-                </h5>
-
+            <div class="card-header bg-white border-0 sis-client-projects__side-heading">
+                <h3 class="h5 mb-0 font-weight-bold">
+                    File proyek
+                </h3>
+                <a href="{{ route('client.project.files', $project) }}" class="small font-weight-bold">
+                    Lihat semua ({{ $project->files->count() }})
+                </a>
             </div>
 
             <div class="card-body">
 
                 @forelse($project->files as $file)
 
-                    <div class="d-flex
+                    <div class="sis-client-projects__file-row
+                                d-flex
                                 justify-content-between
                                 align-items-center
                                 mb-3">
 
                         <div>
 
-                            <strong>
+                            <strong class="text-break">
 
                                 {{ $file->file_name }}
 
@@ -204,9 +177,11 @@
 
                         <a href="{{ asset('storage/' . $file->file_path) }}"
                            target="_blank"
+                           rel="noopener"
+                           aria-label="Unduh file {{ $file->file_name }}"
                            class="btn btn-primary btn-sm">
 
-                            Download
+                            Unduh
 
                         </a>
 
@@ -216,7 +191,7 @@
 
                     <p class="text-muted mb-0">
 
-                        Belum ada file.
+                        Belum ada file untuk proyek ini.
 
                     </p>
 
@@ -224,18 +199,18 @@
 
             </div>
 
-        </div>
+        </section>
 
         {{-- INVOICES --}}
-        <div class="card border-0 shadow-sm">
+        <section class="card sis-client-projects__side-card">
 
             <div class="card-header bg-white border-0">
 
-                <h5 class="mb-0 font-weight-bold">
+                <h3 class="h5 mb-0 font-weight-bold">
 
-                    Invoice Project
+                    Invoice proyek
 
-                </h5>
+                </h3>
 
             </div>
 
@@ -245,7 +220,7 @@
 
                     <div class="mb-3">
 
-                        <strong>
+                        <strong class="text-break">
 
                             {{ $invoice->invoice_number }}
 
@@ -267,13 +242,17 @@
 
                         </small>
 
+                        <span class="badge {{ $invoice->status === 'paid' ? 'badge-success' : ($invoice->status === 'cancelled' ? 'badge-secondary' : 'badge-warning') }}">
+                            {{ $invoice->status === 'paid' ? 'Lunas' : ($invoice->status === 'cancelled' ? 'Dibatalkan' : 'Belum lunas') }}
+                        </span>
+
                     </div>
 
                 @empty
 
                     <p class="text-muted mb-0">
 
-                        Belum ada invoice.
+                        Belum ada invoice untuk proyek ini.
 
                     </p>
 
@@ -281,10 +260,11 @@
 
             </div>
 
-        </div>
+        </section>
 
     </div>
 
 </div>
 
+</div>
 @endsection

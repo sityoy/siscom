@@ -5,7 +5,7 @@
 @section('client-content')
 <div class="card">
     <div class="card-header">
-        <h4 class="mb-1 font-weight-bold">Dokumen Project dan SPJ</h4>
+        <h4 class="mb-1 font-weight-bold">Dokumen Project, Invoice, dan SPJ</h4>
         <small class="text-muted">Unduh dokumen yang telah disiapkan SIS.COM untuk sekolah.</small>
     </div>
     <div class="card-body">
@@ -21,7 +21,7 @@
                     <tr>
                         <th>Nomor/Tanggal</th>
                         <th>Dokumen</th>
-                        <th>Project</th>
+                        <th>Project/Invoice</th>
                         <th>Status</th>
                         <th class="text-center">Unduh</th>
                     </tr>
@@ -34,7 +34,7 @@
                                 <small class="d-block text-muted">{{ $document->document_date->format('d M Y') }}</small>
                             </td>
                             <td>{{ $document->type_label }}</td>
-                            <td>{{ $document->project->title }}</td>
+                            <td>{{ $document->project?->title ?? ('Invoice '.$document->invoiceReference()) }}</td>
                             <td><span class="badge badge-info">{{ $document->status_label }}</span></td>
                             <td class="text-center text-nowrap">
                                 <a href="{{ route('client.procurement-documents.pdf', $document) }}" target="_blank" class="btn btn-danger btn-sm">PDF</a>

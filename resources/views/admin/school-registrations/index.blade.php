@@ -1,16 +1,32 @@
 @extends('layouts.admin')
 @section('page-title', 'Pendaftaran Sekolah')
 @section('admin-content')
-<h1 class="h3">Pendaftaran Sekolah</h1>
-<a class="btn btn-outline-primary mb-3" href="{{ route('school-registrations.proposal') }}">Buat proposal paket</a>
+<div class="sis-school-registration">
+<header class="sis-school-registration__hero">
+    <div>
+        <span class="sis-school-registration__eyebrow">Manajemen layanan sekolah</span>
+        <h1>Pendaftaran Sekolah</h1>
+        <p>Hubungkan akun, atur layanan, dan pantau status sekolah dari satu tempat.</p>
+    </div>
+    <a class="btn btn-light" href="{{ route('school-registrations.proposal') }}">
+        <i class="fas fa-file-signature mr-2" aria-hidden="true"></i>Buat proposal paket
+    </a>
+</header>
 @if($unavailable ?? false)
     <div class="alert alert-warning">Daftar belum dapat dibuka. Periksa migrasi SISCOM dan akses baca ke db_portalsiscom.schools.</div>
 @else
     @if(session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
     @if($errors->any()) <div class="alert alert-danger">{{ $errors->first() }}</div> @endif
-    <section class="card" id="hubungkan"><div class="card-body">
-        <h2 class="h5">Hubungkan pengguna SISCOM ke sekolah</h2>
-        <p>Pilih penanggung jawab yang berhak mendapatkan akses Kepala Sekolah. Cocokkan NPSN dengan dokumen sekolah. Jika sekolah sudah punya kode portal, masukkan kode tersebut untuk mempertahankan data dan masa aktifnya.</p>
+    <section class="card sis-school-registration__card" id="hubungkan">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Hubungkan pengguna SISCOM ke sekolah</h2>
+                <p class="sis-school-registration__subtitle">Berikan akses Kepala Sekolah kepada penanggung jawab yang tepat.</p>
+            </div>
+            <span class="sis-school-registration__icon"><i class="fas fa-link" aria-hidden="true"></i></span>
+        </div>
+        <div class="card-body">
+        <p class="text-muted">Cocokkan NPSN dengan dokumen sekolah. Jika sekolah sudah memiliki kode portal, masukkan kode tersebut agar data dan masa aktif tetap dipertahankan.</p>
         <form method="post" action="{{ route('school-registrations.link') }}">@csrf
             <label for="owner">Pengguna SISCOM</label>
             <select class="form-control mb-2" id="owner" name="user_id" required>
@@ -20,18 +36,29 @@
                 @endforeach
             </select>
             <label>NPSN <input class="form-control" name="npsn" value="{{ old('npsn') }}" pattern="[A-Za-z0-9]{8}" maxlength="8" required></label>
-            <label>Kode portal aktif, jika sudah ada <input class="form-control" name="code" value="{{ old('code') }}" maxlength="32"></label>
-            <fieldset><legend class="h6 mt-3">Untuk sekolah yang belum memiliki kode portal</legend>
+            <label>Kode portal aktif, jika sudah ada <input class="form-control" id="school-portal-code" name="code" value="{{ old('code') }}" maxlength="32"></label>
+            <fieldset id="school-new-settings"><legend class="h6 mt-3">Untuk sekolah yang belum memiliki kode portal</legend>
                 <label>Nama sekolah <input class="form-control" name="name" value="{{ old('name') }}" maxlength="160"></label>
                 <label>Masa aktif sampai <input class="form-control" name="until_date" type="date" min="{{ now('Asia/Jakarta')->toDateString() }}"></label>
-                <div>@foreach($modules as $key => $label)
-                    <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}"> {{ $label }}</label>
-                @endforeach</div>
+                <fieldset class="sis-module-picker mt-3" data-module-picker data-module-min="1" data-module-max="3"
+                          data-module-allow-full="true" aria-describedby="school-module-help">
+                    <legend class="h6">Modul layanan <span class="sis-module-picker__count" data-module-count aria-live="polite">0 dari 3 dipilih</span></legend>
+                    <p class="text-muted mb-2" id="school-module-help">Pilih 1–3 modul, atau seluruh modul Portal (dengan atau tanpa CBT) untuk paket lengkap.</p>
+                    <div class="sis-module-picker__options">
+                        @foreach($modules as $key => $label)
+                            <label class="sis-module-picker__option">
+                                <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', []), true))>
+                                <span>{{ $label }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </fieldset>
             </fieldset>
-            <button class="btn btn-primary">Hubungkan pengguna</button>
+            <button class="btn btn-primary mt-3"><i class="fas fa-link mr-1" aria-hidden="true"></i>Hubungkan pengguna</button>
         </form>
-    </div></section>
-    <div class="card border-primary" id="sekolah-terdaftar">
+        </div>
+    </section>
+    <div class="card border-primary sis-school-registration__card" id="sekolah-terdaftar">
         <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
             <h2 class="h5 mb-2">Sekolah terdaftar <span class="badge badge-light">{{ $registered->total() }}</span></h2>
             <form method="get" class="form-inline" action="{{ route('school-registrations.index') }}#sekolah-terdaftar">
@@ -94,11 +121,24 @@
                         <form method="post" action="{{ route('school-registrations.services', $entry->id) }}">
                             @csrf @method('PATCH')
                             <input type="hidden" name="current_modules" value="{{ $entry->modules }}">
-                            <fieldset class="border rounded p-2 mb-3">
-                                <legend class="h6">Kelola modul sekolah</legend>
-                                @foreach($modules as $key => $label)
-                                    <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key,$current,true))> {{ $label }}</label>
-                                @endforeach
+                            <fieldset class="sis-module-picker mb-3" data-module-picker data-module-min="1" data-module-max="3"
+                                      data-module-allow-full="true"
+                                      aria-describedby="registered-modules-help-{{ $entry->id }}">
+                                <legend class="h6">
+                                    Kelola modul sekolah
+                                    <span class="sis-module-picker__count" data-module-count aria-live="polite">0 dari 3 dipilih</span>
+                                </legend>
+                                <p class="text-muted mb-2" id="registered-modules-help-{{ $entry->id }}">
+                                    Pilih 1–3 modul, atau seluruh modul Portal (dengan atau tanpa CBT) untuk paket lengkap.
+                                </p>
+                                <div class="sis-module-picker__options">
+                                    @foreach($modules as $key => $label)
+                                        <label class="sis-module-picker__option">
+                                            <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key,$current,true))>
+                                            <span>{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
                             </fieldset>
                             <fieldset class="border rounded p-2 mb-3">
                                 <legend class="h6">Kesepakatan CBT</legend>
@@ -124,7 +164,7 @@
             {{ $registered->withQueryString()->links() }}
         </div>
     </div>
-    <div class="card"><div class="card-body">
+    <div class="card sis-school-registration__card"><div class="card-body">
         <h2 class="h5">Menunggu verifikasi ({{ $pending->total() }})</h2>
         <p>Verifikasi NPSN dan pastikan pendaftar berwenang mewakili sekolah sebelum memberikan akses Kepala Sekolah.</p>
         @forelse($pending as $school)
@@ -150,14 +190,32 @@
                     </select>
                     <label for="u-{{ $school->id }}">Masa aktif portal sampai</label>
                     <input class="form-control mb-3" id="u-{{ $school->id }}" type="date" name="until_date" min="{{ now('Asia/Jakarta')->toDateString() }}" required>
-                    <fieldset><legend class="h6">Modul sesuai pesanan</legend>
+                    <fieldset @if($school->requested_package === 'pilihan') class="sis-module-picker" data-module-picker data-module-min="2" data-module-min-message="Pilih CBT dan minimal 1 modul pilihan." data-module-max="3" aria-describedby="approval-modules-help-{{ $school->id }}" @endif>
+                        <legend class="h6">
+                            Modul sesuai pesanan
+                            @if($school->requested_package === 'pilihan')
+                                <span class="sis-module-picker__count" data-module-count aria-live="polite">1 dari 3 dipilih</span>
+                            @endif
+                        </legend>
                         @if($school->requested_package === 'cbt')
                             <input type="hidden" name="modules[]" value="cbt">
                             <p class="mb-1"><strong>CBT Sekolah saja</strong> · Layanan ujian berbasis komputer.</p>
                             <p class="small text-muted">Setelah ruang ujian siap, pengguna masuk melalui <a href="https://cbt-sekolah.sityoyitsolutions.com/">CBT Sekolah</a> dengan NPSN atau kode SIS.</p>
                         @else
+                        @if($school->requested_package === 'pilihan')
+                            <p class="small text-muted" id="approval-modules-help-{{ $school->id }}">CBT sudah termasuk sebagai 1 modul. Pilih minimal 1 dan maksimal 2 modul pilihan (maksimal 3 modul total).</p>
+                        @endif
                         @foreach($modules as $key => $label)
-                            <label class="mr-3"><input type="checkbox" name="modules[]" value="{{ $key }}" @checked($school->requested_package === 'lengkap' || ($school->requested_package === 'portal' && $key !== 'cbt') || (in_array($school->requested_package,['cbt','pilihan'],true) && $key === 'cbt') || ($school->requested_package === 'pilihan' && in_array($key,explode(',', $school->requested_modules ?? ''),true)))> {{ $label }}</label>
+                            <label @if($school->requested_package === 'pilihan') class="sis-module-picker__option" @else class="mr-3" @endif>
+                                @if($school->requested_package === 'pilihan' && $key === 'cbt')
+                                    <input type="checkbox" checked disabled data-module-locked="true">
+                                    <input type="hidden" name="modules[]" value="cbt">
+                                    <span>CBT Sekolah (modul dasar)</span>
+                                @else
+                                    <input type="checkbox" name="modules[]" value="{{ $key }}" @checked($school->requested_package === 'lengkap' || ($school->requested_package === 'portal' && $key !== 'cbt') || ($school->requested_package === 'pilihan' && in_array($key,explode(',', $school->requested_modules ?? ''),true)))>
+                                    <span>{{ $label }}</span>
+                                @endif
+                            </label>
                         @endforeach
                         @endif
                     </fieldset>
@@ -169,7 +227,7 @@
         @endforelse
         {{ $pending->withQueryString()->links() }}
     </div></div>
-    <div class="card"><div class="card-body">
+    <div class="card sis-school-registration__card"><div class="card-body">
         <h2 class="h5">Riwayat perpanjangan sekolah</h2>
         <div class="table-responsive"><table class="table table-sm">
             <thead><tr><th>Kode</th><th>Client SISCOM</th><th>Masa sebelumnya</th><th>Masa baru</th><th>Catatan</th><th>Operator</th><th>Waktu</th></tr></thead>
@@ -183,7 +241,7 @@
         </table></div>
         {{ $renewals->withQueryString()->links() }}
     </div></div>
-    <div class="card"><div class="card-body">
+    <div class="card sis-school-registration__card"><div class="card-body">
         <h2 class="h5">Riwayat konfirmasi melalui SISCOM</h2>
         <div class="table-responsive"><table class="table"><thead><tr><th>Kode sekolah</th><th>Klien</th><th>Modul aktif</th><th>Status CBT</th><th>Masa aktif disetujui</th><th>Dikonfirmasi oleh</th><th>Waktu</th></tr></thead><tbody>
             @forelse($history as $item)
@@ -195,4 +253,5 @@
         {{ $history->withQueryString()->links() }}
     </div></div>
 @endif
+</div>
 @endsection

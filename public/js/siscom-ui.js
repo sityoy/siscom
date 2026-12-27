@@ -31,6 +31,57 @@
         });
     }
 
+    document.querySelectorAll('[data-module-picker]').forEach(function (picker) {
+        const inputs = Array.from(picker.querySelectorAll('input[type="checkbox"]'));
+        const minimum = Number(picker.dataset.moduleMin || 0);
+        const maximum = Number(picker.dataset.moduleMax);
+        const allowFullSet = picker.dataset.moduleAllowFull === 'true';
+        const counter = picker.querySelector('[data-module-count]');
+        const minimumMessage = picker.dataset.moduleMinMessage || 'Pilih minimal ' + minimum + ' modul.';
+
+        function updateModulePicker() {
+            const selected = inputs.filter(function (input) { return input.checked; }).length;
+            const fullSetSelected = allowFullSet && selected === inputs.length;
+            inputs.forEach(function (input) {
+                if (input.dataset.moduleLocked === 'true') {
+                    input.disabled = true;
+                    return;
+                }
+                input.disabled = !allowFullSet && selected >= maximum && !input.checked;
+            });
+            if (counter) {
+                counter.textContent = allowFullSet
+                    ? (fullSetSelected
+                        ? selected + ' modul lengkap'
+                        : selected + ' dari ' + maximum + ' dipilih')
+                    : selected + ' dari ' + maximum + ' dipilih';
+            }
+            if (inputs[0] && minimum > 0) {
+                const invalidPartialSet = allowFullSet && selected > maximum && !fullSetSelected;
+                const fullSetMessage = 'Pilih maksimal ' + maximum + ' modul atau seluruh ' + inputs.length + ' modul untuk paket lengkap.';
+                inputs[0].setCustomValidity(selected < minimum
+                    ? minimumMessage
+                    : (invalidPartialSet ? fullSetMessage : ''));
+            }
+        }
+
+        picker.addEventListener('change', updateModulePicker);
+        updateModulePicker();
+    });
+
+    const schoolCode = document.getElementById('school-portal-code');
+    const newSchoolSettings = document.getElementById('school-new-settings');
+    if (schoolCode && newSchoolSettings) {
+        function updateLinkMode() {
+            const existingSchool = schoolCode.value.trim() !== '';
+            newSchoolSettings.disabled = existingSchool;
+            newSchoolSettings.classList.toggle('d-none', existingSchool);
+        }
+
+        schoolCode.addEventListener('input', updateLinkMode);
+        updateLinkMode();
+    }
+
     const submittingForms = new Map();
     document.addEventListener('submit', function (event) {
         const form = event.target;

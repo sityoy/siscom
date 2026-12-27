@@ -712,16 +712,92 @@ class SystemSmokeTest extends TestCase
         $school = DB::table('db_portalsiscom.schools');
         $school->insert(['id'=>1,'name'=>'Sekolah Uji','code'=>'sis-uji','npsn'=>'12345678',
             'active'=>false,'modules'=>'','requested_package'=>'pilihan','requested_modules'=>'keuangan']);
-        $this->actingAs($this->admin)->get(route('school-registrations.index'))->assertOk()->assertSeeText('CBT + modul pilihan');
-        $this->post(route('school-registrations.approve', 1), [
-            'npsn'=>'12345678','until_date'=>today()->addMonth()->toDateString(),'modules'=>['cbt','keuangan'],
-        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->get(route('school-registrations.index'))->assertOk()
+            ->assertSeeText('CBT + modul pilihan')
+            ->assertSee('data-module-max="3"', false)
+            ->assertSeeText('maksimal 3 modul total');
+        $approval = route('school-registrations.approve', 1);
+        $approvalData = ['npsn'=>'12345678','until_date'=>today()->addMonth()->toDateString()];
+        $this->post($approval, $approvalData + ['modules'=>['keuangan']])->assertSessionHasErrors('modules');
+        $this->post($approval, $approvalData + ['modules'=>['cbt']])->assertSessionHasErrors('modules');
+        $this->post($approval, $approvalData + ['modules'=>['cbt','keuangan','guru','absensi']])->assertSessionHasErrors('modules');
+        $this->post($approval, $approvalData + ['modules'=>['cbt','keuangan']])->assertSessionHasNoErrors();
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345678','modules'=>['guru','cbt']])
             ->assertSessionHasNoErrors();
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
         $this->post(route('school-registrations.modules'), ['code'=>'sis-uji','npsn'=>'12345679','modules'=>['sarpras']])
             ->assertSessionHasErrors('code');
         $this->assertSame('cbt,keuangan,guru', $school->value('modules'));
+        $this->post(route('school-registrations.modules'), [
+            'code'=>'sis-uji','npsn'=>'12345678','modules'=>['absensi'],
+        ])->assertSessionHasErrors('modules');
+        $services = route('school-registrations.services', 1);
+        $currentModules = 'cbt,keuangan,guru';
+        $this->patch($services, [
+            'current_modules'=>$currentModules,'modules'=>['cbt','keuangan','guru','absensi'],
+        ])->assertSessionHasErrors('modules');
+        $this->patch($services, ['current_modules'=>$currentModules,'modules'=>[]])
+            ->assertSessionHasErrors('modules');
+        $this->patch($services, ['current_modules'=>$currentModules,'modules'=>['cbt','keuangan','guru']])
+            ->assertSessionHasNoErrors();
+        $fullModules = array_keys(\App\Http\Controllers\Admin\SchoolRegistrationController::MODULES);
+        $this->patch($services, ['current_modules'=>$currentModules,'modules'=>$fullModules])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(implode(',', $fullModules), $school->value('modules'));
+        $link = route('school-registrations.link');
+        $linkData = [
+            'user_id' => $this->clientUser->id,
+            'npsn' => '87654321',
+            'name' => 'Sekolah Baru',
+            'until_date' => today()->addMonth()->toDateString(),
+        ];
+        $this->post($link, $linkData + ['modules' => ['absensi', 'guru', 'keuangan', 'cbt']])
+            ->assertSessionHasErrors('modules');
+        $this->post($link, $linkData + ['modules' => []])->assertSessionHasErrors('modules');
+        $this->post($link, $linkData + ['modules' => $fullModules])->assertSessionHasNoErrors();
+        $this->assertSame(
+            implode(',', $fullModules),
+            DB::table('db_portalsiscom.schools')->where('npsn', '87654321')->value('modules'),
+        );
+    }
+
+    public function test_portal_and_complete_packages_keep_their_full_module_sets(): void
+    {
+        $this->attachPortalSchoolsDatabase();
+        DB::table('db_portalsiscom.schools')->insert([
+            ['id'=>1,'name'=>'Portal','code'=>'sis-portal','npsn'=>'12345678','active'=>false,'requested_package'=>'portal'],
+            ['id'=>2,'name'=>'Lengkap','code'=>'sis-lengkap','npsn'=>'87654321','active'=>false,'requested_package'=>'lengkap'],
+        ]);
+        $endpoint = fn (int $id) => route('school-registrations.approve', $id);
+        $approvalData = ['until_date'=>today()->addMonth()->toDateString()];
+        $modules = \App\Http\Controllers\Admin\SchoolRegistrationController::MODULES;
+        $portalModules = array_values(array_diff(array_keys($modules), ['cbt']));
+
+        $this->actingAs($this->admin)->post($endpoint(1), $approvalData + [
+            'npsn'=>'12345678',
+            'modules'=>array_slice($portalModules, 0, 3),
+        ])->assertSessionHasErrors('modules');
+        $this->post($endpoint(1), $approvalData + [
+            'npsn'=>'12345678',
+            'modules'=>$portalModules,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(
+            implode(',', $portalModules),
+            DB::table('db_portalsiscom.schools')->where('id', 1)->value('modules'),
+        );
+
+        $this->post($endpoint(2), $approvalData + [
+            'npsn'=>'87654321',
+            'modules'=>$portalModules,
+        ])->assertSessionHasErrors('modules');
+        $this->post($endpoint(2), $approvalData + [
+            'npsn'=>'87654321',
+            'modules'=>array_keys($modules),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(
+            implode(',', array_keys($modules)),
+            DB::table('db_portalsiscom.schools')->where('id', 2)->value('modules'),
+        );
     }
 
     public function test_completed_project_clears_deadline_in_admin_and_client_views(): void
@@ -735,6 +811,50 @@ class SystemSmokeTest extends TestCase
             ->assertSeeText('Selesai')->assertDontSeeText('12 Apr 2024');
         $this->project->update(['progress'=>90]);
         $this->get(route('client.projects.show', $this->project))->assertSeeText('12 Apr 2024');
+    }
+
+    public function test_project_status_is_saved_and_cancelled_projects_are_not_shown_as_in_progress(): void
+    {
+        $data = [
+            'client_id' => $this->client->id,
+            'title' => 'Proyek dibatalkan',
+            'status' => 'cancelled',
+            'progress' => 40,
+            'budget' => 1000000,
+            'late_fee_active' => 0,
+        ];
+
+        $this->actingAs($this->admin)
+            ->post(route('projects.store'), $data)
+            ->assertRedirect(route('projects.index'));
+
+        $project = Project::where('title', $data['title'])->sole();
+        $this->assertSame('cancelled', $project->status);
+        $this->assertSame(40, $project->progress);
+        $this->assertFalse($project->isComplete());
+
+        $this->actingAs($this->clientUser)->get(route('client.projects'))
+            ->assertOk()->assertSeeText('Dibatalkan');
+        $this->get(route('client.projects.show', $project))
+            ->assertOk()->assertSeeText('Dibatalkan')->assertSeeText('Lihat semua (0)');
+
+        $this->actingAs($this->admin)
+            ->put(route('projects.update', $project), array_replace($data, [
+                'status' => 'pending',
+                'progress' => 40,
+            ]))
+            ->assertRedirect(route('projects.index'));
+        $this->assertSame('progress', $project->fresh()->status);
+
+        $this->actingAs($this->admin)
+            ->put(route('projects.update', $project), array_replace($data, [
+                'status' => 'completed',
+                'progress' => 40,
+            ]))
+            ->assertRedirect(route('projects.index'));
+
+        $this->assertSame('completed', $project->fresh()->status);
+        $this->assertSame(100, $project->fresh()->progress);
     }
 
     public function test_salary_plan_uses_cash_received_less_capital_and_can_be_adjusted(): void
@@ -764,7 +884,9 @@ class SystemSmokeTest extends TestCase
 
     public function test_admin_can_download_school_proposal_with_manual_and_blank_prices(): void
     {
-        $this->actingAs($this->admin)->get(route('school-registrations.proposal'))->assertOk();
+        $this->actingAs($this->admin)->get(route('school-registrations.proposal'))->assertOk()
+            ->assertSee('data-module-max="2"', false)
+            ->assertSeeText('CBT dihitung sebagai 1 modul.');
         $data = ['school'=>'Sekolah Uji', 'title'=>'Kepala Sekolah', 'date'=>'2026-11-24',
             'period'=>'semester','packages'=>['cbt','pilihan'],'prices'=>['cbt'=>1500000], 'modules'=>['guru']];
         $this->post(route('school-registrations.proposal.pdf'),$data)->assertOk()->assertDownload('Proposal-Layanan-Sekolah.pdf');
@@ -777,13 +899,14 @@ class SystemSmokeTest extends TestCase
         $client = $this->invoice->client;
         $client->update(['company' => 'SMK Uji & Teknologi']);
         $data = ['client_id' => $client->id, 'school' => 'Nama dari permintaan',
-            'proposal_format' => 'principal', 'letter_number' => '012/SIS/XII/2026',
+            'proposal_format' => 'principal', 'proposal_token' => (string) \Illuminate\Support\Str::uuid(),
             'date' => '2026-12-02', 'period' => 'semester', 'packages' => ['pilihan']];
         $endpoint = route('school-registrations.proposal.pdf');
         $this->actingAs($this->admin)->post($endpoint, $data)->assertSessionHasErrors('modules');
+        $this->post($endpoint, $data + ['modules' => ['absensi', 'guru', 'keuangan']])->assertSessionHasErrors('modules');
         $this->post($endpoint, $data + ['modules' => ['absensi', 'guru', 'keuangan', 'sarpras']])->assertSessionHasErrors('modules');
         $this->post($endpoint, $data + ['modules' => ['guru', 'guru']])->assertSessionHasErrors('modules.0');
-        $response = $this->post($endpoint, $data + ['modules' => ['guru', 'keuangan', 'sarpras'], 'output' => 'docx'])
+        $response = $this->post($endpoint, $data + ['modules' => ['guru', 'keuangan'], 'output' => 'docx'])
             ->assertOk()->assertDownload('Proposal-Layanan-Sekolah.docx');
         $path = tempnam(sys_get_temp_dir(), 'sis-proposal-test-');
         try {
@@ -793,14 +916,59 @@ class SystemSmokeTest extends TestCase
             $document = $zip->getFromName('word/document.xml');
             $this->assertNotFalse(simplexml_load_string($document));
             $this->assertStringContainsString('SMK Uji &amp; Teknologi', $document);
-            $this->assertStringContainsString('012/SIS/XII/2026', $document);
+            $this->assertStringContainsString('001/SIS/XII/2026', $document);
             $this->assertStringNotContainsString('Nama dari permintaan', $document);
             $this->assertNotFalse($zip->getFromName('word/media/image1.png'));
             $zip->close();
         } finally {
             unlink($path);
         }
-        $this->post($endpoint, $data + ['modules' => ['guru'], 'output' => 'print'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->post($endpoint, $data + ['modules' => ['guru', 'keuangan'], 'output' => 'print'])
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertDatabaseCount('school_proposal_letters', 1);
+    }
+
+    public function test_proposal_number_sequence_is_unique_per_year_and_reused_for_each_format(): void
+    {
+        $endpoint = route('school-registrations.proposal.pdf');
+        $proposalToken = (string) \Illuminate\Support\Str::uuid();
+        $data = [
+            'school' => 'Sekolah Nomor Uji',
+            'title' => 'Kepala Sekolah',
+            'date' => '2026-12-28',
+            'period' => 'semester',
+            'packages' => ['portal'],
+            'proposal_token' => $proposalToken,
+        ];
+
+        $this->actingAs($this->admin)
+            ->post($endpoint, $data + ['output' => 'docx'])
+            ->assertDownload('Proposal-Layanan-Sekolah.docx');
+        $this->post($endpoint, $data + ['output' => 'pdf'])
+            ->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->assertDatabaseHas('school_proposal_letters', [
+            'proposal_token' => $proposalToken,
+            'letter_number' => '001/SIS/XII/2026',
+        ]);
+        $this->assertDatabaseCount('school_proposal_letters', 1);
+
+        $this->post($endpoint, array_replace($data, [
+            'proposal_token' => (string) \Illuminate\Support\Str::uuid(),
+            'date' => '2026-12-29',
+            'output' => 'pdf',
+        ]))->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->assertDatabaseHas('school_proposal_letters', [
+            'letter_number' => '002/SIS/XII/2026',
+        ]);
+
+        $this->post($endpoint, array_replace($data, [
+            'proposal_token' => (string) \Illuminate\Support\Str::uuid(),
+            'date' => '2027-01-01',
+            'output' => 'pdf',
+        ]))->assertDownload('Proposal-Layanan-Sekolah.pdf');
+        $this->assertDatabaseHas('school_proposal_letters', [
+            'letter_number' => '001/SIS/I/2027',
+        ]);
     }
 
     public function test_principal_proposal_uses_school_as_recipient_and_can_verify_issuer_qr(): void

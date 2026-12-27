@@ -1,6 +1,17 @@
 @extends('layouts.admin')
 @section('page-title', 'Proposal Paket Sekolah')
 @section('admin-content')
+    <div class="sis-school-proposal">
+    <header class="sis-school-proposal__hero">
+        <div>
+            <span class="sis-school-registration__eyebrow">Penawaran layanan</span>
+            <h1>Buat proposal paket sekolah</h1>
+            <p>Siapkan pilihan paket dan tarif, lalu unduh proposal dalam format yang dibutuhkan.</p>
+        </div>
+        <a class="btn btn-outline-primary" href="{{ route('school-registrations.index') }}">
+            <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i>Kembali ke pendaftaran
+        </a>
+    </header>
     @if($errors->any())
         <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
     @endif
@@ -8,7 +19,7 @@
     <form method="post" action="{{ route('school-registrations.proposal.pdf') }}" data-no-submit-lock>
         @csrf
 
-        <section class="card" aria-labelledby="proposal-recipient">
+        <section class="card sis-school-registration__card" aria-labelledby="proposal-recipient">
             <div class="card-body">
                 <h2 class="h5 mb-3" id="proposal-recipient">Penerima dan tanda tangan</h2>
                 <div class="form-group">
@@ -45,9 +56,10 @@
                                value="{{ old('date', today()->toDateString()) }}" required>
                     </div>
                 </div>
-                <div class="form-group">
-                    <label for="proposal-letter-number">Nomor surat <small>(opsional)</small></label>
-                    <input class="form-control" id="proposal-letter-number" name="letter_number" maxlength="80" value="{{ old('letter_number') }}">
+                <input type="hidden" name="proposal_token" value="{{ $proposalToken }}">
+                <div class="alert alert-info" role="status">
+                    Nomor surat dibuat otomatis berdasarkan urutan tahunan saat proposal pertama kali diunduh.
+                    Format: 001/SIS/XII/2026.
                 </div>
                 <div class="border rounded p-3 mb-3">
                     <div class="font-weight-bold">Tujuan penawaran</div>
@@ -80,7 +92,7 @@
             </div>
         </section>
 
-        <section class="card" aria-labelledby="proposal-pricing">
+        <section class="card sis-school-registration__card" aria-labelledby="proposal-pricing">
             <div class="card-body">
                 <h2 class="h5 mb-3" id="proposal-pricing">Paket dan tarif</h2>
                 <div class="form-group">
@@ -93,7 +105,7 @@
                 </div>
                 <p>Pilih paket yang ditawarkan. Tarif dapat dikosongkan bila masih akan dibahas bersama sekolah.</p>
                 @foreach($packages as $key => [$name, $description])
-                    <div class="form-row border-top pt-3 pb-2">
+                    <div class="form-row sis-school-proposal__package border-top pt-3 pb-2">
                         <div class="col-md-8">
                             <label for="proposal-package-{{ $key }}">
                                 <input type="checkbox" id="proposal-package-{{ $key }}" name="packages[]" value="{{ $key }}"
@@ -130,14 +142,20 @@
                     <textarea class="form-control" id="cbt-note" name="cbt_note" rows="2" maxlength="500">{{ old('cbt_note') }}</textarea>
                 </fieldset>
 
-                <fieldset id="proposal-modules">
-                    <legend class="h6">Modul untuk paket CBT + Modul Pilihan</legend>
-                    <p class="text-muted mb-2">Pilih 1 sampai 3 modul jika paket CBT + Modul Pilihan dicentang.</p>
+                <fieldset class="sis-module-picker sis-school-proposal__modules" id="proposal-modules"
+                          data-module-picker data-module-min="1" data-module-max="2" aria-describedby="proposal-module-help">
+                    <legend class="h6">
+                        Modul untuk paket CBT + Modul Pilihan
+                        <span class="sis-module-picker__count" data-module-count aria-live="polite">0 dari 2 dipilih</span>
+                    </legend>
+                    <p class="text-muted mb-2" id="proposal-module-help">CBT dihitung sebagai 1 modul. Pilih 1 sampai 2 modul tambahan, maksimal 3 modul total.</p>
+                    <div class="sis-module-picker__options">
                     @foreach($modules as $key => $label)
-                        <label class="mr-3">
+                        <label class="sis-module-picker__option">
                             <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', [])))> {{ $label }}
                         </label>
                     @endforeach
+                    </div>
                     <p class="text-muted mt-2 mb-0">{{ $moduleNotice }}</p>
                 </fieldset>
             </div>
@@ -148,6 +166,7 @@
             <button class="btn btn-outline-secondary" type="submit" name="output" value="print" formtarget="_blank">Buka untuk Cetak</button>
         </div>
     </form>
+    </div>
     <script>
         (() => {
             const format = document.getElementById('proposal-format');
@@ -158,7 +177,6 @@
             const signer = document.getElementById('proposal-signer');
             const optionalPackage = document.getElementById('proposal-package-pilihan');
             const moduleGroup = document.getElementById('proposal-modules');
-            const modules = [...moduleGroup.querySelectorAll('input[type=checkbox]')];
 
             function syncRecipient() {
                 document.getElementById('proposal-recipient-title').textContent =
@@ -167,10 +185,7 @@
             }
 
             function syncModules() {
-                const count = modules.filter(input => input.checked).length;
                 moduleGroup.disabled = !optionalPackage.checked;
-                modules.forEach(input => { input.disabled = count >= 3 && !input.checked; });
-                modules[0].setCustomValidity(optionalPackage.checked && count === 0 ? 'Pilih minimal 1 modul.' : '');
             }
 
             function syncFormat() {

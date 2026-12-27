@@ -17,7 +17,7 @@
             <h4 class="font-weight-bold mb-1">
                 {{ $mode === 'third_party' ? 'Paket SPJ Rekanan/Vendor' : ($mode === 'direct' ? 'Paket SPJ Dikerjakan SIS.COM' : 'Pusat Paket SPJ') }}
             </h4>
-            <p class="text-muted mb-0">Pilih jenis pelaksanaan terlebih dahulu, kemudian lengkapi delapan dokumen pendukung per project.</p>
+            <p class="text-muted mb-0">Pilih jenis pelaksanaan terlebih dahulu, kemudian lengkapi dokumen pendukung yang relevan untuk setiap proyek atau invoice.</p>
         </div>
         <a href="{{ route('procurement-documents.create') }}" class="btn btn-primary mb-2">
             <i class="fas fa-plus mr-1"></i> Buat Dokumen Manual
