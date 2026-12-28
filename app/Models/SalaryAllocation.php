@@ -8,6 +8,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class SalaryAllocation extends Model
 {
+    public $timestamps = false;
+
+    protected $casts = [
+        'allocated_on' => 'date',
+        'value' => 'decimal:2',
+    ];
+
     public function allocatedAmount(BigDecimal $profit): BigDecimal
     {
         $value = BigDecimal::of((string) $this->value);

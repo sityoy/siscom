@@ -871,6 +871,14 @@ class SystemSmokeTest extends TestCase
         $this->post($url, ['recipient'=>'Operator','mode'=>'fixed','value'=>100000])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('salary_allocations', 2);
         $this->get(route('salary.show', $this->invoice))->assertSeeText('Rp 500.000');
+        $technician = DB::table('salary_allocations')->where('recipient', 'Teknisi')->first();
+        $this->get(route('salary.edit', [$this->invoice, $technician->id]))
+            ->assertOk()->assertSeeText('Edit alokasi gaji')->assertSee('value="25.00"', false);
+        $this->put(route('salary.update', [$this->invoice, $technician->id]), [
+            'allocated_on'=>'2026-11-24', 'recipient'=>'Teknisi', 'mode'=>'percent', 'value'=>25,
+        ])->assertRedirect(route('salary.show', $this->invoice))->assertSessionHasNoErrors();
+        $this->get(route('salary.slip', [$this->invoice, $technician->id]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
         $report = route('capital.index', ['invoice_id'=>$this->invoice->id, 'month'=>'2026-11']);
         $this->get($report)->assertOk()
             ->assertViewHas('cashInTotal', '1000000.00')->assertViewHas('expenseTotal', '200000.00')

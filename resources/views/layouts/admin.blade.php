@@ -30,5 +30,5 @@
 @stop
 
 @section('css')
-    <link rel="stylesheet" href="{{ asset('css/siscom-theme.css') }}?v=20261228-8">
+    <link rel="stylesheet" href="{{ asset('css/siscom-theme.css') }}?v=20261228-9">
 @stop

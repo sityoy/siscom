@@ -149,6 +149,9 @@ Route::prefix('admin/modal-usaha/invoice/{invoice}/gaji')->middleware(['auth','r
     ->controller(\App\Http\Controllers\Admin\SalaryAllocationController::class)->group(function () {
         Route::get('/', 'show')->name('salary.show');
         Route::post('/', 'store')->name('salary.store');
+        Route::get('/{allocation}/edit', 'edit')->whereNumber('allocation')->name('salary.edit');
+        Route::put('/{allocation}', 'update')->whereNumber('allocation')->name('salary.update');
+        Route::get('/{allocation}/slip', 'slip')->whereNumber('allocation')->name('salary.slip');
         Route::delete('/{allocation}', 'destroy')->whereNumber('allocation')->name('salary.destroy');
     });
 
