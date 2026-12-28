@@ -881,6 +881,10 @@ class SystemSmokeTest extends TestCase
         ])->assertRedirect(route('salary.show', $this->invoice))->assertSessionHasNoErrors();
         $this->get(route('salary.slip', [$this->invoice, $technician->id]))
             ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('salary.invoice-slips', $this->invoice))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('salary.archive', ['month'=>'2026-11', 'invoice_id'=>$this->invoice->id]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
         $report = route('capital.index', ['invoice_id'=>$this->invoice->id, 'month'=>'2026-11']);
         $this->get($report)->assertOk()
             ->assertViewHas('cashInTotal', '1000000.00')->assertViewHas('expenseTotal', '200000.00')

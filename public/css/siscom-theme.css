@@ -1036,6 +1036,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .sis-empty-state { padding: 32px 20px; }
 
 .sis-salary-page { display: grid; gap: 18px; }
+.sis-salary-hero__actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .sis-salary-hero {
     padding: 20px 22px;
     border: 1px solid var(--sis-border);
@@ -1074,6 +1075,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .sis-salary-form .form-group { margin-bottom: 16px; }
 .sis-salary-form label { color: var(--sis-text); font-size: 12px; font-weight: 700; }
 .sis-salary-form__footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--sis-border); }
+.sis-capital-archive-action { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
 .dark-mode .sis-salary-hero { background: linear-gradient(115deg, var(--sis-surface), #142b49); }
 .dark-mode .sis-salary-metric--blue { background: linear-gradient(145deg, var(--sis-surface), #142b49); }
 .dark-mode .sis-salary-metric--green { background: linear-gradient(145deg, var(--sis-surface), #12372e); }
@@ -1085,6 +1087,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
     .sis-salary-hero { padding: 16px; }
     .sis-salary-hero h2 { font-size: 21px; }
     .sis-salary-metrics, .sis-salary-form { grid-template-columns: 1fr; }
+    .sis-salary-hero__actions, .sis-capital-archive-action { align-items: flex-start; flex-direction: column; }
     .sis-salary-card .card-header { align-items: flex-start; flex-direction: column; }
     .sis-salary-actions { justify-content: flex-start; }
     .sis-salary-form__footer { align-items: flex-start; flex-direction: column; }

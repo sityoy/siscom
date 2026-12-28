@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -102,16 +103,65 @@ class SalaryAllocationController extends Controller
         $allocation = $breakdown['rows']->firstWhere('id', $allocation->id);
         abort_unless($allocation, 404);
 
-        $company = CompanySetting::query()->first();
-        $slipNumber = 'SG-'.str_pad((string) $allocation->id, 6, '0', STR_PAD_LEFT);
+        return $this->downloadSlips([$this->slipData($invoice, $allocation)], 'slip-gaji-'.$allocation->id.'.pdf');
+    }
 
-        return NumberedPdf::loadView('admin.capital.salary-slip', [
-            'allocation' => $allocation,
-            'amount' => $allocation->amount,
-            'company' => $company,
-            'invoice' => $invoice,
-            'slipNumber' => $slipNumber,
-        ])->setPaper('a5')->download("slip-gaji-{$slipNumber}.pdf");
+    public function invoiceSlips(Invoice $invoice): Response
+    {
+        $rows = $this->breakdown($invoice)['rows'];
+        $slips = $rows->map(fn (SalaryAllocation $allocation) => $this->slipData($invoice, $allocation))->all();
+
+        return $this->downloadSlips($slips, "slip-gaji-invoice-{$invoice->id}.pdf");
+    }
+
+    public function archive(Request $request): Response
+    {
+        $filters = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+            'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],
+        ]);
+        $monthStart = isset($filters['month']) ? Carbon::createFromFormat('!Y-m', $filters['month']) : null;
+        $today = today()->toDateString();
+        $salaryPeriod = static function ($query) use ($monthStart): void {
+            if ($monthStart) {
+                $query->whereBetween('allocated_on', [
+                    $monthStart->toDateString(),
+                    $monthStart->copy()->endOfMonth()->toDateString(),
+                ]);
+            }
+        };
+
+        $invoices = Invoice::query()
+            ->select(['id', 'client_id', 'manual_client_name', 'invoice_number'])
+            ->when($filters['invoice_id'] ?? null, fn ($query, $invoiceId) => $query->whereKey($invoiceId))
+            ->with(['client:id,company,name'])
+            ->withWhereHas('salaryAllocations', function ($query) use ($salaryPeriod): void {
+                $salaryPeriod($query);
+                $query->orderBy('recipient');
+            })
+            ->withSum(['payments as salary_receipts' => fn ($query) => $query->whereDate('payment_date', '<=', $today)], 'amount')
+            ->withSum(['capitalContributions as salary_capital' => fn ($query) => $query
+                ->whereNull('voided_at')->whereDate('contribution_date', '<=', $today)], 'amount')
+            ->orderBy('invoice_number')
+            ->get();
+
+        $slips = [];
+        foreach ($invoices as $invoice) {
+            $profit = BigDecimal::of((string) ($invoice->salary_receipts ?? 0))
+                ->minus((string) ($invoice->salary_capital ?? 0));
+
+            foreach ($invoice->salaryAllocations as $allocation) {
+                $allocation->amount = $allocation->allocatedAmount($profit);
+                $slips[] = $this->slipData($invoice, $allocation);
+            }
+        }
+
+        $filename = 'arsip-slip-gaji'
+            .(isset($filters['month']) ? '-'.$filters['month'] : '-semua-periode')
+            .(isset($filters['invoice_id']) ? '-invoice-'.$filters['invoice_id'] : '')
+            .'.pdf';
+
+        return $this->downloadSlips($slips, $filename);
     }
 
     public function destroy(Invoice $invoice, int $allocation): RedirectResponse
@@ -129,6 +179,24 @@ class SalaryAllocationController extends Controller
             'editing' => $editing,
             'invoice' => $invoice,
         ] + $this->breakdown($invoice));
+    }
+
+    private function slipData(Invoice $invoice, SalaryAllocation $allocation): array
+    {
+        return [
+            'allocation' => $allocation,
+            'amount' => $allocation->amount,
+            'invoice' => $invoice,
+            'slipNumber' => 'SG-'.str_pad((string) $allocation->id, 6, '0', STR_PAD_LEFT),
+        ];
+    }
+
+    private function downloadSlips(array $slips, string $filename): Response
+    {
+        return NumberedPdf::loadView('admin.capital.salary-slip', [
+            'company' => CompanySetting::query()->first(),
+            'slips' => $slips,
+        ])->setPaper('a5')->download($filename);
     }
 
     private function validatedAllocation(Request $request): array

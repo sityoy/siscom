@@ -149,11 +149,16 @@ Route::prefix('admin/modal-usaha/invoice/{invoice}/gaji')->middleware(['auth','r
     ->controller(\App\Http\Controllers\Admin\SalaryAllocationController::class)->group(function () {
         Route::get('/', 'show')->name('salary.show');
         Route::post('/', 'store')->name('salary.store');
+        Route::get('/slip', 'invoiceSlips')->name('salary.invoice-slips');
         Route::get('/{allocation}/edit', 'edit')->whereNumber('allocation')->name('salary.edit');
         Route::put('/{allocation}', 'update')->whereNumber('allocation')->name('salary.update');
         Route::get('/{allocation}/slip', 'slip')->whereNumber('allocation')->name('salary.slip');
         Route::delete('/{allocation}', 'destroy')->whereNumber('allocation')->name('salary.destroy');
     });
+
+Route::get('/admin/modal-usaha/arsip-gaji', [\App\Http\Controllers\Admin\SalaryAllocationController::class, 'archive'])
+    ->middleware(['auth', 'role:super_admin'])
+    ->name('salary.archive');
 
 Route::resource('/admin/modal-usaha', CapitalContributionController::class)
     ->parameters(['modal-usaha' => 'contribution'])

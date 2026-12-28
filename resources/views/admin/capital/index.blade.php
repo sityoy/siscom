@@ -84,6 +84,12 @@
     </div>
     <div class="card-body">
         <p class="text-muted small">Selisih bersih per invoice dihitung dari pembayaran tercatat, dikurangi modal terpakai dan gaji yang dialokasikan. Filter bulan untuk gaji mengikuti tanggal pembagian. Alokasi lama tanpa tanggal tampil di Semua periode.</p>
+        <div class="sis-capital-archive-action">
+            <a class="btn btn-outline-success" href="{{ route('salary.archive', array_filter(['month' => $month, 'invoice_id' => $invoiceId])) }}" target="_blank" rel="noopener">
+                <i class="fas fa-file-archive mr-1" aria-hidden="true"></i> Cetak arsip semua slip gaji
+            </a>
+            <small class="text-muted">Mengikuti filter bulan dan invoice yang sedang ditampilkan.</small>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover">
                 <thead>

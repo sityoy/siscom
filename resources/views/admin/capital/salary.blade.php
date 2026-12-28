@@ -6,9 +6,16 @@
 @php($rp = fn ($n) => (\Brick\Math\BigDecimal::of((string) $n)->isNegative() ? '−' : '').'Rp '.number_format(abs((float) (string) $n), 0, ',', '.'))
 <div class="sis-salary-page">
     <section class="sis-salary-hero">
-        <a class="btn btn-sm btn-outline-secondary" href="{{ route('capital.index', request()->only('month','invoice_id','invoice_page','page','per_page')) }}">
-            <i class="fas fa-arrow-left mr-1" aria-hidden="true"></i> Kembali ke Modal Usaha
-        </a>
+        <div class="sis-salary-hero__actions">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ route('capital.index', request()->only('month','invoice_id','invoice_page','page','per_page')) }}">
+                <i class="fas fa-arrow-left mr-1" aria-hidden="true"></i> Kembali ke Modal Usaha
+            </a>
+            @if($rows->isNotEmpty())
+                <a class="btn btn-sm btn-outline-success" href="{{ route('salary.invoice-slips', $invoice) }}" target="_blank" rel="noopener">
+                    <i class="fas fa-print mr-1" aria-hidden="true"></i> Cetak semua slip invoice
+                </a>
+            @endif
+        </div>
         <div class="sis-salary-hero__heading">
             <span class="sis-salary-eyebrow"><i class="fas fa-file-invoice-dollar mr-1" aria-hidden="true"></i> Pengelolaan gaji</span>
             <h2>Pembagian Gaji</h2>
