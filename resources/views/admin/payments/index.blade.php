@@ -47,7 +47,6 @@
 
                         <th>Invoice dan Client</th>
                         <th>Nominal</th>
-                        <th>Tanggal</th>
                         <th>Bukti</th>
                         <th>Status Invoice</th>
                         <th class="text-center">
@@ -84,11 +83,10 @@
 
                             <td class="text-nowrap">
                                 <strong class="d-block text-success">Rp {{ number_format($payment->amount,0,',','.') }}</strong>
-                                <small class="text-muted">{{ $payment->payment_method ?? 'Metode tidak dicatat' }}</small>
-                            </td>
-
-                            <td class="text-nowrap">
-                                {{ \Carbon\Carbon::parse($payment->payment_date)->format('d M Y') }}
+                                <small class="text-muted">
+                                    {{ $payment->payment_method ?? 'Metode tidak dicatat' }} ·
+                                    {{ \Carbon\Carbon::parse($payment->payment_date)->format('d M Y') }}
+                                </small>
                             </td>
 
                             <td>
@@ -155,7 +153,7 @@
 
                         <tr>
 
-                            <td colspan="6"
+                            <td colspan="5"
                                 class="text-center text-muted py-4">
 
                                 Belum ada pembayaran untuk ditampilkan.

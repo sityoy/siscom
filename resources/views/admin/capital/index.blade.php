@@ -6,7 +6,7 @@
 <div class="card">
     <div class="card-header">
         <div>
-            <h2 class="card-title mb-1">Ringkasan Modal dan Pendapatan</h2>
+            <h4 class="mb-1 font-weight-bold">Ringkasan Modal dan Pendapatan</h4>
             <p class="text-muted mb-0">Pantau arus kas dan hasil bersih sesuai periode atau invoice.</p>
         </div>
     </div>
