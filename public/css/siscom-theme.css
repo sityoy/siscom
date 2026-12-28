@@ -488,7 +488,7 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .sis-procurement-metric p { max-width: calc(100% - 48px); min-height: 32px; margin: 0 0 5px; line-height: 1.35; }
 .sis-procurement-metric strong { font-size: clamp(27px, 2.4vw, 34px); line-height: 1.1; }
 .sis-finance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.sis-payment-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; min-width: 205px; }
+.sis-payment-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
 .sis-payment-actions form { margin: 0; }
 .sis-capital-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .sis-capital-metric {
@@ -1027,4 +1027,10 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .sis-page-content .sis-tickets-table th:nth-child(5) { width: 11%; }
 .sis-page-content .sis-tickets-table th:nth-child(6) { width: 15%; }
 .sis-page-content .sis-tickets-table td { overflow-wrap: anywhere; }
+.sis-page-content .sis-payments-table { width: 100%; min-width: 0 !important; table-layout: fixed; }
+.sis-page-content .sis-payments-table th:nth-child(1) { width: 32%; }
+.sis-page-content .sis-payments-table th:nth-child(2) { width: 20%; }
+.sis-page-content .sis-payments-table th:nth-child(3) { width: 14%; }
+.sis-page-content .sis-payments-table th:nth-child(4) { width: 14%; }
+.sis-page-content .sis-payments-table th:nth-child(5) { width: 20%; }
 .sis-empty-state { padding: 32px 20px; }

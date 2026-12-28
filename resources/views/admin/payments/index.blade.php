@@ -39,7 +39,7 @@
 
         <div class="table-responsive">
 
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle sis-payments-table">
 
                 <thead>
 
@@ -120,12 +120,16 @@
                                 <div class="sis-payment-actions">
 
                                 <a href="{{ route('payments.receipt', $payment) }}"
-                                   class="btn btn-outline-primary btn-sm">
-                                    <i class="fas fa-file-pdf mr-1" aria-hidden="true"></i> Nota
+                                   class="btn btn-outline-primary btn-sm"
+                                   title="Unduh nota" aria-label="Unduh nota">
+                                    <i class="fas fa-file-pdf" aria-hidden="true"></i>
                                 </a>
 
                                 <a href="{{ route('payments.edit', $payment->id) }}"
-                                   class="btn btn-outline-secondary btn-sm">Edit</a>
+                                   class="btn btn-outline-secondary btn-sm"
+                                   title="Edit pembayaran" aria-label="Edit pembayaran">
+                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                </a>
 
                                 <form action="{{ route('payments.destroy', $payment->id) }}"
                                       method="POST"
@@ -136,10 +140,9 @@
 
                                     <button
                                         class="btn btn-outline-danger btn-sm"
+                                        title="Hapus pembayaran" aria-label="Hapus pembayaran"
                                         onclick="return confirm('Yakin hapus pembayaran?')">
-
-                                        Hapus
-
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </button>
 
                                 </form>
