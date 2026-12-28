@@ -33,32 +33,40 @@
 </div>
 @endif
 
-<div class="row">
-    <div class="col-md-3 col-6">
-        <div class="small-box bg-primary">
-            <div class="inner"><h3>{{ $summary['total'] }}</h3><p>Total Dokumen</p></div>
-            <div class="icon"><i class="fas fa-file-contract"></i></div>
+<section class="sis-dashboard__metrics sis-procurement-metrics" aria-label="Ringkasan dokumen rekanan">
+    <article class="sis-dashboard__metric sis-dashboard__metric--blue sis-procurement-metric">
+        <span class="sis-dashboard__metric-icon"><i class="fas fa-file-contract" aria-hidden="true"></i></span>
+        <div>
+            <p>Total dokumen</p>
+            <strong>{{ number_format($summary['total'], 0, ',', '.') }}</strong>
+            <small>Seluruh dokumen rekanan</small>
         </div>
-    </div>
-    <div class="col-md-3 col-6">
-        <div class="small-box bg-warning">
-            <div class="inner"><h3>{{ $summary['ready'] }}</h3><p>Siap Digunakan</p></div>
-            <div class="icon"><i class="fas fa-pen-nib"></i></div>
+    </article>
+    <article class="sis-dashboard__metric sis-dashboard__metric--amber sis-procurement-metric">
+        <span class="sis-dashboard__metric-icon"><i class="fas fa-pen-nib" aria-hidden="true"></i></span>
+        <div>
+            <p>Siap digunakan</p>
+            <strong>{{ number_format($summary['ready'], 0, ',', '.') }}</strong>
+            <small>Menunggu tanda tangan atau penggunaan</small>
         </div>
-    </div>
-    <div class="col-md-3 col-6">
-        <div class="small-box bg-success">
-            <div class="inner"><h3>{{ $summary['signed'] }}</h3><p>Ditandatangani/Selesai</p></div>
-            <div class="icon"><i class="fas fa-check-circle"></i></div>
+    </article>
+    <article class="sis-dashboard__metric sis-dashboard__metric--green sis-procurement-metric">
+        <span class="sis-dashboard__metric-icon"><i class="fas fa-check-circle" aria-hidden="true"></i></span>
+        <div>
+            <p>Ditandatangani / selesai</p>
+            <strong>{{ number_format($summary['signed'], 0, ',', '.') }}</strong>
+            <small>Dokumen yang telah diselesaikan</small>
         </div>
-    </div>
-    <div class="col-md-3 col-6">
-        <div class="small-box bg-info">
-            <div class="inner"><h3>{{ $summary['projects'] }}</h3><p>Project Berdokumen</p></div>
-            <div class="icon"><i class="fas fa-project-diagram"></i></div>
+    </article>
+    <article class="sis-dashboard__metric sis-dashboard__metric--cyan sis-procurement-metric">
+        <span class="sis-dashboard__metric-icon"><i class="fas fa-project-diagram" aria-hidden="true"></i></span>
+        <div>
+            <p>Project berdokumen</p>
+            <strong>{{ number_format($summary['projects'], 0, ',', '.') }}</strong>
+            <small>Project dengan dokumen rekanan</small>
         </div>
-    </div>
-</div>
+    </article>
+</section>
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">

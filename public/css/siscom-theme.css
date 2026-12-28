@@ -474,6 +474,9 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 .sis-dashboard__metric--cyan .sis-dashboard__metric-icon { background: #cffafe; color: #0e7490; }
 .sis-dashboard__metric--amber .sis-dashboard__metric-icon { background: #fef3c7; color: #b45309; }
 .sis-dashboard__metric--green .sis-dashboard__metric-icon { background: #d1fae5; color: #047857; }
+.sis-procurement-metric { align-items: center; min-height: 126px; }
+.sis-procurement-metric strong { font-size: clamp(27px, 2.4vw, 34px); line-height: 1.1; }
+.sis-procurement-metric small { line-height: 1.4; }
 .sis-dashboard__subscription, .sis-dashboard__card { border: 1px solid var(--sis-border); border-radius: var(--sis-radius); background: var(--sis-surface); box-shadow: var(--sis-shadow); }
 .sis-dashboard__subscription { margin-bottom: 20px; padding: 18px 20px; }
 .sis-dashboard__section-heading, .sis-dashboard__section-heading > div { min-width: 0; }
