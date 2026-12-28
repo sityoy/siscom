@@ -12,7 +12,7 @@
         <div class="sis-salary-hero__heading">
             <span class="sis-salary-eyebrow"><i class="fas fa-file-invoice-dollar mr-1" aria-hidden="true"></i> Pengelolaan gaji</span>
             <h2>Pembagian Gaji</h2>
-            <p>{{ $invoice->invoice_number }} <span aria-hidden="true">·</span> {{ $invoice->recipientName() ?: 'Invoice tanpa nama client' }}</p>
+            <p>{{ $invoice->invoice_number }} <span aria-hidden="true">·</span> {{ $invoice->billingName() ?: 'Invoice tanpa nama perusahaan' }}</p>
         </div>
     </section>
 

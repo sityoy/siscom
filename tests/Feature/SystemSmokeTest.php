@@ -866,7 +866,9 @@ class SystemSmokeTest extends TestCase
         $url = route('salary.store', $this->invoice);
         $this->post($url, ['recipient'=>'Teknisi','mode'=>'percent','value'=>25])->assertSessionHasNoErrors();
         $this->post($url, ['recipient'=>'Operator','mode'=>'fixed','value'=>150000])->assertSessionHasNoErrors();
-        $this->get(route('salary.show', $this->invoice))->assertOk()->assertSeeText('Rp 450.000')->assertSeeText('Kembali ke Modal Usaha');
+        $this->get(route('salary.show', $this->invoice))
+            ->assertOk()->assertSeeText('Rp 450.000')->assertSeeText('Kembali ke Modal Usaha')
+            ->assertSeeText('Yayasan Pengujian')->assertDontSeeText('SMK Pengujian SIS.COM');
         $this->post($url, ['recipient'=>'Operator','mode'=>'fixed','value'=>700000])->assertSessionHasErrors('value');
         $this->post($url, ['recipient'=>'Operator','mode'=>'fixed','value'=>100000])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('salary_allocations', 2);

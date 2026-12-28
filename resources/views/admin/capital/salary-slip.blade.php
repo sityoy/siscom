@@ -68,7 +68,7 @@
     <tr><th scope="row">Tanggal pembagian</th><td>{{ $allocationDate }}</td></tr>
     <tr><th scope="row">Dasar pembagian</th><td>{{ $basis }}</td></tr>
     <tr><th scope="row">Invoice</th><td>{{ $invoice->invoice_number }}</td></tr>
-    <tr><th scope="row">Client</th><td>{{ $invoice->recipientName() ?: '—' }}</td></tr>
+    <tr><th scope="row">Perusahaan client</th><td>{{ $invoice->billingName() ?: '—' }}</td></tr>
 </table>
 
 <p class="note">Slip ini mencatat alokasi gaji pada sistem. Untuk alokasi persentase, jumlah mengikuti laba invoice saat slip diterbitkan.</p>
