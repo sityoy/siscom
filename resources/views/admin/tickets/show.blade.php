@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('page-title', 'Detail Ticket')
+@section('page-title', 'Detail Tiket')
 
 @section('admin-content')
 
@@ -11,9 +11,9 @@
 <div class="col-lg-8">
 
     {{-- DETAIL TICKET --}}
-    <div class="card border-0 shadow-sm mb-4">
+    <div class="card mb-4">
 
-        <div class="card-header bg-white border-0">
+        <div class="card-header">
 
             <div class="d-flex justify-content-between align-items-center">
 
@@ -38,27 +38,15 @@
 
                     @if($ticket->status == 'open')
 
-                        <span class="badge bg-danger">
-
-                            Open
-
-                        </span>
+                        <span class="badge badge-danger">Baru</span>
 
                     @elseif($ticket->status == 'progress')
 
-                        <span class="badge bg-warning">
-
-                            Progress
-
-                        </span>
+                        <span class="badge badge-warning">Diproses</span>
 
                     @else
 
-                        <span class="badge bg-success">
-
-                            Closed
-
-                        </span>
+                        <span class="badge badge-success">Selesai</span>
 
                     @endif
 
@@ -87,31 +75,26 @@
     </div>
 
     {{-- CHAT --}}
-    <div class="card border-0 shadow-sm mb-4">
+    <div class="card mb-4">
 
-        <div class="card-header bg-white border-0">
+        <div class="card-header">
 
             <h5 class="mb-0 font-weight-bold">
 
-                Percakapan Ticket
+                Percakapan Tiket
 
             </h5>
 
         </div>
 
-        <div class="card-body"
-             style="
-                max-height:500px;
-                overflow-y:auto;
-                background:#f5f7fb;
-             ">
+        <div class="card-body sis-ticket-conversation">
 
             {{-- PESAN PERTAMA CLIENT --}}
-            <div class="d-flex justify-content-start mb-4">
+            <div class="d-flex justify-content-start mb-4 sis-ticket-message">
 
-                <div style="max-width:75%;">
+            <div class="sis-ticket-message-wrap">
 
-                    <div class="bg-white p-3 rounded-4 shadow-sm">
+                <div class="sis-ticket-bubble sis-ticket-bubble--client">
 
                         <div class="mb-2">
 
@@ -135,7 +118,7 @@
 
                         </div>
 
-                        {{ $ticket->message }}
+                        <div class="sis-ticket-message-text">{{ $ticket->message }}</div>
 
                     </div>
 
@@ -146,29 +129,18 @@
             {{-- REPLIES --}}
             @foreach($ticket->messages as $message)
 
-                <div class="d-flex mb-4
+                <div class="d-flex mb-4 sis-ticket-message
 
                     {{ $message->sender_type == 'admin'
-                        ? 'justify-content-end'
+                        ? 'justify-content-end sis-ticket-message--admin'
                         : 'justify-content-start'
                     }}
 
                 ">
 
-                    <div style="max-width:75%;">
+                    <div class="sis-ticket-message-wrap">
 
-                        <div class="
-
-                            p-3
-                            rounded-4
-                            shadow-sm
-
-                            {{ $message->sender_type == 'admin'
-                                ? 'bg-primary text-white'
-                                : 'bg-white'
-                            }}
-
-                        ">
+                        <div class="sis-ticket-bubble {{ $message->sender_type == 'admin' ? 'sis-ticket-bubble--admin' : 'sis-ticket-bubble--client' }}">
 
                             <div class="mb-2">
 
@@ -197,7 +169,7 @@
 
                             </div>
 
-                            {{ $message->message }}
+                            <div class="sis-ticket-message-text">{{ $message->message }}</div>
 
                         </div>
 
@@ -214,9 +186,9 @@
     {{-- FORM REPLY --}}
     @if($ticket->status != 'closed')
 
-        <div class="card border-0 shadow-sm">
+        <div class="card">
 
-            <div class="card-header bg-white border-0">
+            <div class="card-header">
 
                 <h5 class="mb-0 font-weight-bold">
 
@@ -243,10 +215,10 @@
 
                 </div>
 
-                <div class="card-footer bg-white border-0 text-right">
+                <div class="card-footer text-right">
 
                     <button
-                        class="btn btn-primary rounded-pill px-4">
+                            class="btn btn-primary">
 
                         Kirim Balasan
 
@@ -262,7 +234,7 @@
 
         <div class="alert alert-success">
 
-            Ticket telah ditutup.
+            Tiket telah ditutup.
             Jika masih ada kendala,
             silakan buat ticket baru.
 
@@ -276,9 +248,9 @@
 <div class="col-lg-4">
 
     {{-- CLIENT --}}
-    <div class="card border-0 shadow-sm mb-4">
+    <div class="card mb-4">
 
-        <div class="card-header bg-white border-0">
+    <div class="card-header">
 
             <h5 class="mb-0 font-weight-bold">
 
@@ -343,9 +315,9 @@
     </div>
 
     {{-- STATUS --}}
-    <div class="card border-0 shadow-sm">
+    <div class="card">
 
-        <div class="card-header bg-white border-0">
+        <div class="card-header">
 
             <h5 class="mb-0 font-weight-bold">
 
@@ -370,37 +342,22 @@
                     name="status"
                     class="form-control">
 
-                    <option value="open"
-                        @selected($ticket->status == 'open')>
+                    <option value="open" @selected($ticket->status == 'open')>Baru</option>
 
-                        Open
+                    <option value="progress" @selected($ticket->status == 'progress')>Diproses</option>
 
-                    </option>
-
-                    <option value="progress"
-                        @selected($ticket->status == 'progress')>
-
-                        Progress
-
-                    </option>
-
-                    <option value="closed"
-                        @selected($ticket->status == 'closed')>
-
-                        Closed
-
-                    </option>
+                    <option value="closed" @selected($ticket->status == 'closed')>Selesai</option>
 
                 </select>
 
             </div>
 
-            <div class="card-footer bg-white border-0">
+            <div class="card-footer">
 
                 <button
                     class="btn btn-primary btn-block">
 
-                    Update Status
+                    Simpan Status
 
                 </button>
 

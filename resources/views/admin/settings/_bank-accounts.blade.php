@@ -1,7 +1,12 @@
 <section class="card" id="rekening-pembayaran" aria-labelledby="rekening-title">
     <div class="card-header">
-        <h4 id="rekening-title" class="mb-1">Rekening Pembayaran</h4>
-        <p class="text-muted mb-0">Hanya rekening aktif yang tampil pada instruksi pembayaran.</p>
+        <div class="sis-settings-section__heading mb-0">
+            <span class="sis-settings-section__icon"><i class="fas fa-university" aria-hidden="true"></i></span>
+            <div>
+                <h5 id="rekening-title">Rekening Pembayaran</h5>
+                <p>Hanya rekening aktif yang tampil pada instruksi pembayaran.</p>
+            </div>
+        </div>
     </div>
     <div class="card-body">
         <details id="form-rekening" class="border rounded p-3 mb-4"

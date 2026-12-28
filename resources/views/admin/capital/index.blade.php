@@ -5,65 +5,73 @@
 @section('admin-content')
 <div class="card">
     <div class="card-header">
-        <h2 class="card-title font-weight-bold">Ringkasan Modal dan Pendapatan</h2>
+        <div>
+            <h2 class="card-title mb-1">Ringkasan Modal dan Pendapatan</h2>
+            <p class="text-muted mb-0">Pantau arus kas dan hasil bersih sesuai periode atau invoice.</p>
+        </div>
     </div>
     <div class="card-body">
-        <form method="GET" action="{{ route('capital.index') }}" class="form-inline mb-3">
-            <label for="capital-month" class="mr-2 mb-2">Bulan</label>
-            <input type="month" id="capital-month" name="month" value="{{ $month }}" class="form-control mr-2 mb-2">
-            <label for="capital-filter-invoice" class="mr-2 mb-2">Invoice</label>
-            <select id="capital-filter-invoice" name="invoice_id" class="custom-select mr-2 mb-2">
-                <option value="">Semua invoice dan pengeluaran umum</option>
-                @foreach($invoices as $invoice)
-                    <option value="{{ $invoice->id }}" @selected((string) $invoiceId === (string) $invoice->id)>
-                        {{ $invoice->invoice_number }}{{ $invoice->recipientName() ? ' — '.$invoice->recipientName() : '' }}
-                    </option>
-                @endforeach
-            </select>
-            <button class="btn btn-primary mr-2 mb-2" type="submit">Tampilkan</button>
-            @if($month || $invoiceId)
-                <a href="{{ route('capital.index') }}" class="btn btn-outline-secondary mb-2">Reset filter</a>
-            @endif
+        <form method="GET" action="{{ route('capital.index') }}" class="sis-capital-filter mb-4">
+            <div class="form-row align-items-end">
+                <div class="form-group col-md-3">
+                    <label for="capital-month">Bulan</label>
+                    <input type="month" id="capital-month" name="month" value="{{ $month }}" class="form-control">
+                </div>
+                <div class="form-group col-md-6">
+                    <label for="capital-filter-invoice">Invoice</label>
+                    <select id="capital-filter-invoice" name="invoice_id" class="custom-select">
+                        <option value="">Semua invoice dan pengeluaran umum</option>
+                        @foreach($invoices as $invoice)
+                            <option value="{{ $invoice->id }}" @selected((string) $invoiceId === (string) $invoice->id)>
+                                {{ $invoice->invoice_number }}{{ $invoice->recipientName() ? ' — '.$invoice->recipientName() : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="form-group col-md-3 d-flex">
+                    <button class="btn btn-primary mr-2" type="submit">
+                        <i class="fas fa-filter mr-1" aria-hidden="true"></i> Tampilkan
+                    </button>
+                    @if($month || $invoiceId)
+                        <a href="{{ route('capital.index') }}" class="btn btn-outline-secondary">Reset</a>
+                    @endif
+                </div>
+            </div>
         </form>
-        <div class="row">
-            <div class="col-sm-6 col-xl mb-3">
-                <div class="border border-primary rounded p-3 h-100">
-                    <div class="text-muted">Total Dana Masuk</div>
-                    <strong class="h5 d-block text-primary mb-1">Rp {{ number_format((float) $cashInTotal, 0, ',', '.') }}</strong>
-                    <a class="small" href="{{ route('payments.index') }}">Pembayaran Klien Tercatat</a>
-                </div>
-            </div>
-            <div class="col-sm-6 col-xl mb-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="text-muted">Modal Terpakai</div>
-                    <strong class="h5">Rp {{ number_format((float) $expenseTotal, 0, ',', '.') }}</strong>
-                </div>
-            </div>
+        <section class="sis-capital-metrics" aria-label="Ringkasan keuangan">
+            <article class="sis-capital-metric sis-capital-metric--blue">
+                <span class="sis-capital-metric__icon"><i class="fas fa-arrow-down" aria-hidden="true"></i></span>
+                <p>Total dana masuk</p>
+                <strong>Rp {{ number_format((float) $cashInTotal, 0, ',', '.') }}</strong>
+                <a href="{{ route('payments.index') }}">Lihat pembayaran</a>
+            </article>
+            <article class="sis-capital-metric sis-capital-metric--amber">
+                <span class="sis-capital-metric__icon"><i class="fas fa-wallet" aria-hidden="true"></i></span>
+                <p>Modal terpakai</p>
+                <strong>Rp {{ number_format((float) $expenseTotal, 0, ',', '.') }}</strong>
+            </article>
             @unless($invoiceId)
-                <div class="col-sm-6 col-xl mb-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="text-muted">Biaya Bank Tercatat</div>
-                        <strong class="h5 d-block mb-1">Rp {{ number_format((float) $bankFeeTotal, 0, ',', '.') }}</strong>
-                        <a class="small" href="{{ route('settings.index') }}#biaya-rekening">Lihat potongan bank</a>
-                    </div>
-                </div>
+                <article class="sis-capital-metric sis-capital-metric--cyan">
+                    <span class="sis-capital-metric__icon"><i class="fas fa-university" aria-hidden="true"></i></span>
+                    <p>Biaya bank tercatat</p>
+                    <strong>Rp {{ number_format((float) $bankFeeTotal, 0, ',', '.') }}</strong>
+                    <a href="{{ route('settings.index') }}#biaya-rekening">Lihat potongan</a>
+                </article>
             @endunless
-            <div class="col-sm-6 col-xl mb-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="text-muted">Gaji Dialokasikan</div>
-                    <strong class="h5">Rp {{ number_format((float) $salaryTotal, 0, ',', '.') }}</strong>
-                </div>
-            </div>
-            <div class="col-sm-6 col-xl mb-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="text-muted">Pendapatan Bersih</div>
-                    <strong class="h5 {{ $netTotal < 0 ? 'text-danger' : '' }}">
-                        {{ $netTotal < 0 ? '−' : '' }}Rp {{ number_format(abs((float) $netTotal), 0, ',', '.') }}
-                    </strong>
-                </div>
-            </div>
-        </div>
-        <p class="small text-muted mb-0">
+            <article class="sis-capital-metric sis-capital-metric--violet">
+                <span class="sis-capital-metric__icon"><i class="fas fa-users" aria-hidden="true"></i></span>
+                <p>Gaji dialokasikan</p>
+                <strong>Rp {{ number_format((float) $salaryTotal, 0, ',', '.') }}</strong>
+            </article>
+            <article class="sis-capital-metric sis-capital-metric--green">
+                <span class="sis-capital-metric__icon"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                <p>Pendapatan bersih</p>
+                <strong class="{{ $netTotal < 0 ? 'text-danger' : '' }}">
+                    {{ $netTotal < 0 ? '−' : '' }}Rp {{ number_format(abs((float) $netTotal), 0, ',', '.') }}
+                </strong>
+            </article>
+        </section>
+        <p class="sis-capital-note small text-muted mb-0">
             {{ $month ? 'Periode '.$month : 'Semua periode' }}.
             Pendapatan bersih = total dana masuk − modal terpakai{{ $invoiceId ? '' : ' − biaya bank tercatat' }} − gaji yang dialokasikan.
         </p>

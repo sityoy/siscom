@@ -1,18 +1,19 @@
 @extends('layouts.admin')
 
-@section('page-title', 'Company Settings')
+@section('page-title', 'Pengaturan Perusahaan')
 
 @section('admin-content')
 
-<div class="card">
+<div class="card sis-settings-main">
 
     <div class="card-header">
-
-        <div class="d-flex flex-wrap align-items-center justify-content-between">
-            <h4 class="mb-0">Pengaturan Perusahaan</h4>
-            <a class="btn btn-sm btn-outline-primary" href="#rekening-pembayaran">Rekening Pembayaran</a>
+        <div>
+            <h4 class="mb-1 font-weight-bold">Profil Perusahaan</h4>
+            <small class="text-muted">Kelola identitas, perpajakan, legalitas, dan informasi yang digunakan pada dokumen.</small>
         </div>
-
+        <a class="btn btn-sm btn-outline-primary" href="#rekening-pembayaran">
+            <i class="fas fa-university mr-1" aria-hidden="true"></i> Rekening Pembayaran
+        </a>
     </div>
 
     <form action="{{ route('settings.update') }}"
@@ -24,6 +25,23 @@
 
         <div class="card-body">
 
+            <nav class="sis-settings-nav" aria-label="Navigasi pengaturan perusahaan">
+                <a href="#profil-perusahaan">Profil</a>
+                <a href="#profil-perpajakan">Perpajakan</a>
+                <a href="#legalitas-perusahaan">Legalitas</a>
+                <a href="#kontak-perusahaan">Kontak dan logo</a>
+                <a href="#rekening-pembayaran">Rekening</a>
+                <a href="#tanda-tangan-invoice">Tanda tangan invoice</a>
+            </nav>
+
+            <section class="sis-settings-section" id="profil-perusahaan">
+                <div class="sis-settings-section__heading">
+                    <span class="sis-settings-section__icon"><i class="fas fa-building" aria-hidden="true"></i></span>
+                    <div>
+                        <h5>Identitas Perusahaan</h5>
+                        <p>Nama dan email utama perusahaan.</p>
+                    </div>
+                </div>
             <div class="row">
 
                 <div class="col-md-6 mb-3">
@@ -48,12 +66,18 @@
                 </div>
 
             </div>
+            </section>
 
-            <hr>
+            <section class="sis-settings-section" id="profil-perpajakan">
+                <div class="sis-settings-section__heading">
+                    <span class="sis-settings-section__icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></span>
+                    <div>
+                        <h5>Profil Perpajakan</h5>
+                        <p>Pengaturan pajak ini diterapkan pada invoice dan paket SPJ.</p>
+                    </div>
+                </div>
 
-            <h5>Profil Perpajakan</h5>
-
-            <div class="alert alert-info">
+            <div class="alert alert-info sis-settings-tax-note">
                 Pengaturan ini menjadi sumber data otomatis untuk Invoice dan Paket SPJ.
                 Status Non-PKP membuat PPN selalu 0 dan aplikasi tidak menerbitkan Faktur Pajak.
             </div>
@@ -124,7 +148,16 @@
                     <small class="form-text text-muted">Surat Keterangan PP 55 dikelola terpisah melalui menu Rekanan & SPJ → Dokumen Pajak & PP 55.</small>
                 </div>
             </div>
+            </section>
 
+            <section class="sis-settings-section" id="legalitas-perusahaan">
+                <div class="sis-settings-section__heading">
+                    <span class="sis-settings-section__icon"><i class="fas fa-stamp" aria-hidden="true"></i></span>
+                    <div>
+                        <h5>Legalitas dan Penandatangan</h5>
+                        <p>Informasi badan usaha dan penanggung jawab dokumen.</p>
+                    </div>
+                </div>
             <div class="mb-3">
 
                 <label>Nama Legal/Badan Usaha</label>
@@ -136,21 +169,6 @@
                        placeholder="Contoh: PT Sityoy IT Solutions">
 
             </div>
-
-            <div class="mb-3">
-
-                <label>No WhatsApp</label>
-
-                <input type="text"
-                       name="company_phone"
-                       class="form-control"
-                       value="{{ $setting->company_phone }}">
-
-            </div>
-
-            <hr>
-
-            <h5>Legalitas dan Penandatangan Rekanan</h5>
 
             <div class="row">
 
@@ -192,7 +210,20 @@
                 </div>
 
             </div>
+            </section>
 
+            <section class="sis-settings-section" id="kontak-perusahaan">
+                <div class="sis-settings-section__heading">
+                    <span class="sis-settings-section__icon"><i class="fas fa-address-card" aria-hidden="true"></i></span>
+                    <div>
+                        <h5>Kontak dan Identitas Visual</h5>
+                        <p>Saluran resmi, alamat, website, dan logo perusahaan.</p>
+                    </div>
+                </div>
+            <div class="mb-3">
+                <label>No. WhatsApp</label>
+                <input type="text" name="company_phone" class="form-control" value="{{ $setting->company_phone }}">
+            </div>
             <div class="mb-3">
 
                 <label>Instagram</label>
@@ -278,6 +309,7 @@
                 </small>
 
             </div>
+            </section>
 
         </div>
 
@@ -295,7 +327,7 @@
             <button class="btn btn-primary">
 
                 <i class="fas fa-save"></i>
-                Simpan Setting
+                Simpan Pengaturan
 
             </button>
 
