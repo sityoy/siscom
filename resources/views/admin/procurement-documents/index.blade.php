@@ -39,7 +39,6 @@
         <div>
             <p>Total dokumen</p>
             <strong>{{ number_format($summary['total'], 0, ',', '.') }}</strong>
-            <small>Seluruh dokumen rekanan</small>
         </div>
     </article>
     <article class="sis-dashboard__metric sis-dashboard__metric--amber sis-procurement-metric">
@@ -47,7 +46,6 @@
         <div>
             <p>Siap digunakan</p>
             <strong>{{ number_format($summary['ready'], 0, ',', '.') }}</strong>
-            <small>Menunggu tanda tangan atau penggunaan</small>
         </div>
     </article>
     <article class="sis-dashboard__metric sis-dashboard__metric--green sis-procurement-metric">
@@ -55,7 +53,6 @@
         <div>
             <p>Ditandatangani / selesai</p>
             <strong>{{ number_format($summary['signed'], 0, ',', '.') }}</strong>
-            <small>Dokumen yang telah diselesaikan</small>
         </div>
     </article>
     <article class="sis-dashboard__metric sis-dashboard__metric--cyan sis-procurement-metric">
@@ -63,7 +60,6 @@
         <div>
             <p>Project berdokumen</p>
             <strong>{{ number_format($summary['projects'], 0, ',', '.') }}</strong>
-            <small>Project dengan dokumen rekanan</small>
         </div>
     </article>
 </section>
