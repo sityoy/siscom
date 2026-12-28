@@ -48,7 +48,7 @@
                         <th>Invoice dan Client</th>
                         <th>Nominal</th>
                         <th>Bukti</th>
-                        <th>Status Invoice</th>
+                        <th>Status</th>
                         <th class="text-center">
 
                             Aksi

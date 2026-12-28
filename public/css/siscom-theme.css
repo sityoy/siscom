@@ -1020,10 +1020,10 @@ label { color: var(--sis-text); font-size: 13px; font-weight: 700 !important; }
 }
 
 .sis-page-content .sis-tickets-table { width: 100%; min-width: 0 !important; table-layout: fixed; }
-.sis-page-content .sis-tickets-table th:nth-child(1) { width: 25%; }
-.sis-page-content .sis-tickets-table th:nth-child(2) { width: 28%; }
+.sis-page-content .sis-tickets-table th:nth-child(1) { width: 24%; }
+.sis-page-content .sis-tickets-table th:nth-child(2) { width: 26%; }
 .sis-page-content .sis-tickets-table th:nth-child(3) { width: 12%; }
-.sis-page-content .sis-tickets-table th:nth-child(4) { width: 9%; }
+.sis-page-content .sis-tickets-table th:nth-child(4) { width: 12%; }
 .sis-page-content .sis-tickets-table th:nth-child(5) { width: 11%; }
 .sis-page-content .sis-tickets-table th:nth-child(6) { width: 15%; }
 .sis-page-content .sis-tickets-table td { overflow-wrap: anywhere; }
